@@ -34,3 +34,13 @@ val SamilliColors.foilBed: Color get() = if (isDark) Color(0xFF14201B) else Colo
 val SamilliColors.pocketBed: Color get() = if (isDark) Color(0xFF22302A) else Color(0xFFF3F5F2)
 val SamilliColors.pocketCream: Color get() = Color(0xFFEFE8D2)
 val SamilliColors.pocketGreen: Color get() = if (isDark) Color(0xFF5DAE7C) else Color(0xFF2E7D5B)
+
+/*
+ * The notebook's own surfaces. Light is a cream desk with cream pages; dark is the night-shift
+ * version (deep green desk), not the old purple, so the paper idea survives after dark.
+ */
+val SamilliColors.desk: Color get() = if (isDark) Color(0xFF0E1814) else Color(0xFFF4EDDA)
+val SamilliColors.page: Color get() = if (isDark) Color(0xFF172720) else Color(0xFFFFFCF2)
+val SamilliColors.pageEdge: Color get() = if (isDark) Color(0xFF2C4036) else Color(0xFFD9CFB3)
+val SamilliColors.ink: Color get() = if (isDark) Color(0xFFE9EFE6) else Color(0xFF1E2B25)
+val SamilliColors.pencil: Color get() = if (isDark) Color(0xFF9DB0A3) else Color(0xFF596358)

@@ -382,6 +382,7 @@ class MainActivity : ComponentActivity() {
                                                 onOpenReports = {
                                                     if (Permissions.can(Permission.VIEW_REPORTS)) nav.navigate(Route.Reports)
                                                 },
+                                                onOpenTill = { nav.navigate(Route.Till) },
                                                 onOpenInventory = {
                                                     nav.navigate(Route.Inventory)
                                                 },

@@ -17,62 +17,54 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.material3.Text
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import org.samillimed.app.data.catalog.formatKsh
 import org.samillimed.app.data.facility.Permission
 import org.samillimed.app.data.facility.Permissions
-import org.samillimed.app.ui.alerts.alertDetail
-import org.samillimed.app.ui.alerts.alertTag
-import org.samillimed.app.ui.alerts.alertUrgent
 import org.samillimed.app.ui.icons.SamilliIcons
 import org.samillimed.app.ui.inventory.fmtNumber
 import org.samillimed.app.ui.notebook.DashedRule
 import org.samillimed.app.ui.notebook.HandText
-import org.samillimed.app.ui.notebook.LedgerPage
 import org.samillimed.app.ui.notebook.MonoLabel
 import org.samillimed.app.ui.notebook.NoteText
-import org.samillimed.app.ui.notebook.PaperCard
-import org.samillimed.app.ui.notebook.Stamp
-import org.samillimed.app.ui.notebook.WeekChart
 import org.samillimed.app.ui.theme.NotebookMono
 import org.samillimed.app.ui.theme.NotebookSerif
 import org.samillimed.app.ui.theme.SamilliTheme
+import org.samillimed.app.ui.theme.desk
 import org.samillimed.app.ui.theme.hand
-import org.samillimed.app.ui.theme.stampAmber
-import org.samillimed.app.ui.theme.stampGreen
+import org.samillimed.app.ui.theme.pageEdge
+import org.samillimed.app.ui.theme.pencil
 import org.samillimed.app.ui.theme.stampRed
-import org.samillimed.app.ui.theme.tagEdge
-import org.samillimed.app.ui.theme.tagPaper
+import org.samillimed.app.ui.walkin.FloorPlan
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
 /**
- * Home screen in the Counter Notebook style, on live data.
+ * Home: the pharmacy as a floor plan. Tap a room to walk into it.
  *
- * onMenuClick:    the menu button in the header was tapped.
- * onTabSelected:  a bottom bar tab was tapped (0 Home, 1 Dispense, 2 Receive Stock, 3 Register).
- * onOpenAlerts:   the bell, a shelf tag or "View all" were tapped.
- * onOpenSales:    the ledger page was tapped (today's bills).
- * onOpenReports:  kept for the caller; profit now sits on the ledger page.
- * onOpenInventory: the stock line was tapped.
+ * onMenuClick:    the menu button was tapped.
+ * onTabSelected:  shortcuts: 1 Dispense, 2 Receive Stock, 3 Register (managers).
+ * onOpenAlerts:   the bell or the front door were tapped.
+ * onOpenSales:    the Sales shortcut was tapped.
+ * onOpenReports:  the office was tapped.
+ * onOpenInventory: the store room was tapped.
+ * onOpenTill:     the cash office was tapped.
  */
 @Composable
 fun HomeScreen(
@@ -84,189 +76,115 @@ fun HomeScreen(
     onOpenSales: () -> Unit = {},
     onOpenReports: () -> Unit = {},
     onOpenInventory: () -> Unit = {},
+    onOpenTill: () -> Unit = {},
     isAdmin: Boolean = true,
 ) {
     val c = SamilliTheme.colors
     val alerts = data.alerts
-    val today = data.date
     val bills = data.today.billCount
+    val canReports = Permissions.can(Permission.VIEW_REPORTS)
+    val manager = Permissions.can(Permission.RECEIVE_STOCK) && Permissions.can(Permission.REGISTER_ITEMS)
 
-    Column(modifier.fillMaxSize().background(c.background)) {
-        NotebookHeader(
-            notificationCount = alerts?.total ?: 0,
-            onBellClick = onOpenAlerts,
-            onMenuClick = onMenuClick,
-        )
+    val low = alerts?.lowProducts ?: 0
+    val storeStatus = when {
+        alerts == null -> "Checking the shelves"
+        low == 0 -> "Shelves are stocked"
+        low == 1 -> "1 shelf low"
+        else -> "$low shelves low"
+    }
+    val dispensaryStatus = when {
+        !data.salesLoaded -> "Opening the counter"
+        bills == 0L -> "Counter open · no bills yet"
+        bills == 1L -> "Counter open · 1 bill today"
+        else -> "Counter open · $bills bills today"
+    }
+    val officeStatus = when {
+        !canReports -> "Managers only"
+        isAdmin && data.salesLoaded -> "KSh " + fmtNumber(data.today.profitCents / 100L) + " profit today"
+        else -> "Reports and settings"
+    }
+    val total = alerts?.total ?: 0
+    val doorStatus = when {
+        alerts == null -> "Checking notices"
+        total == 0 -> "No notices"
+        total == 1 -> "1 notice pinned"
+        else -> "$total notices pinned"
+    }
+
+    Column(modifier.fillMaxSize().background(c.desk)) {
+        FloorHeader(notificationCount = total, onBellClick = onOpenAlerts, onMenuClick = onMenuClick)
 
         Column(
             Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 6.dp)
+                .windowInsetsPadding(WindowInsets.navigationBars),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // ---- ledger page: what is happening today -------------------------------------
-            LedgerPage(Modifier.clickable(onClick = onOpenSales)) {
-                MonoLabel("Today", modifier = Modifier.padding(bottom = 4.dp))
-                val sentence = ledgerSentence(data, isAdmin)
-                NoteText(text = sentence, size = 15.5f, lineHeight = 28f)
-                Spacer(Modifier.height(10.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Figure("Sales", if (data.salesLoaded) "KSh " + fmtNumber(data.today.totalSalesCents / 100L) else "–", Modifier.weight(1f))
-                    Figure("Bills", if (data.salesLoaded) fmtNumber(bills) else "–", Modifier.weight(1f))
-                    if (isAdmin) {
-                        Figure("Profit", if (data.salesLoaded) "KSh " + fmtNumber(data.today.profitCents / 100L) else "–", Modifier.weight(1f))
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                MonoLabel("Last 7 days · dashed line is yesterday")
-                Spacer(Modifier.height(4.dp))
-                WeekChart(values = data.weekSalesCents, yesterday = data.yesterday.totalSalesCents)
-                Spacer(Modifier.height(8.dp))
-                NoteText(
-                    text = "Today is only part of a day, so compare it with yesterday’s full total.",
-                    size = 12.5f,
-                    color = c.textSecondary,
-                )
-            }
+            FloorPlan(
+                storeStatus = storeStatus,
+                storeLow = low > 0,
+                dispensaryStatus = dispensaryStatus,
+                cashStatus = "Count the drawer",
+                officeStatus = officeStatus,
+                officeEnabled = canReports,
+                doorStatus = doorStatus,
+                notices = total,
+                onStore = onOpenInventory,
+                onDispensary = { onTabSelected(1) },
+                onCash = onOpenTill,
+                onOffice = { if (canReports) onOpenReports() },
+                onDoor = onOpenAlerts,
+            )
 
-            // ---- stock value, admin only ---------------------------------------------------
-            if (isAdmin && alerts != null) {
-                PaperCard(Modifier.clickable(onClick = onOpenInventory)) {
-                    MonoLabel("Stock on the shelves, at cost")
-                    Spacer(Modifier.height(4.dp))
-                    NoteText(formatKsh(alerts.stockValueCents), size = 22f, weight = FontWeight.Bold)
-                    Spacer(Modifier.height(2.dp))
-                    NoteText("Open Inventory to see it product by product.", size = 12.5f, color = c.textSecondary)
+            MonoLabel("Shortcuts")
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (manager) {
+                    Shortcut("Receive stock", Modifier.weight(1f)) { onTabSelected(2) }
+                    Shortcut("Register items", Modifier.weight(1f)) { onTabSelected(3) }
+                } else {
+                    Shortcut("Inventory", Modifier.weight(1f)) { onTabSelected(2) }
+                    Shortcut("Sales", Modifier.weight(1f)) { onOpenSales() }
                 }
             }
 
-            // ---- needs attention: shelf tags -----------------------------------------------
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                HandText("Needs attention", size = 28)
-                Text(
-                    text = "View all",
-                    modifier = Modifier
-                        .clickable(onClick = onOpenAlerts)
-                        .padding(vertical = 12.dp, horizontal = 4.dp),
-                    style = TextStyle(
-                        fontFamily = NotebookSerif,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 14.sp,
-                        color = c.hand,
-                    ),
-                )
-            }
-            when {
-                alerts == null -> PaperCard { NoteText("Checking the shelves…", color = c.textSecondary) }
-                alerts.items.isEmpty() -> PaperCard {
-                    NoteText("Nothing needs attention.", weight = FontWeight.Bold)
-                    Spacer(Modifier.height(2.dp))
-                    NoteText(
-                        "Nothing is expired, out of stock, low or close to expiry.",
-                        size = 13f,
-                        color = c.textSecondary,
-                    )
-                }
-                else -> {
-                    alerts.items.take(5).forEach { a ->
-                        val urgent = alertUrgent(a, today)
-                        ShelfTag(
-                            title = a.product.name,
-                            detail = alertDetail(a, today),
-                            tag = alertTag(a, today),
-                            urgent = urgent,
-                            onClick = onOpenAlerts,
-                        )
-                    }
-                    if (alerts.items.size > 5) {
-                        Text(
-                            text = "+ ${alerts.items.size - 5} more",
-                            modifier = Modifier
-                                .clickable(onClick = onOpenAlerts)
-                                .padding(vertical = 12.dp, horizontal = 4.dp),
-                            style = TextStyle(
-                                fontFamily = NotebookMono,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 12.sp,
-                                color = c.hand,
-                            ),
-                        )
-                    }
-                }
-            }
+            NoteText(
+                text = "Tap a room to walk in. A gap on the shelf means stock really is low, and notes on the door are real notices.",
+                size = 13f,
+                color = c.pencil,
+            )
             Spacer(Modifier.height(8.dp))
         }
-
-        NotebookBottomBar(
-            isAdmin = Permissions.can(Permission.RECEIVE_STOCK) && Permissions.can(Permission.REGISTER_ITEMS),
-            selected = 0,
-            onSelect = onTabSelected,
-        )
     }
-}
-
-/** Two short sentences on the ruled lines: what is happening, then how it compares with yesterday. */
-private fun ledgerSentence(data: HomeData, isAdmin: Boolean): String {
-    if (!data.salesLoaded) return "Opening today’s page…"
-    val bills = data.today.billCount
-    if (bills == 0L) return "No bills yet today.\n\nThe first sale will be written here."
-    val first = "You have made KSh ${fmtNumber(data.today.totalSalesCents / 100L)} from $bills bill${if (bills == 1L) "" else "s"}."
-    val y = data.yesterday.totalSalesCents
-    val second = if (y > 0L) {
-        "That is ${Math.round(data.today.totalSalesCents * 100.0 / y)}% of yesterday so far."
-    } else {
-        "There is no sale from yesterday to compare with."
-    }
-    return "$first\n\n$second"
 }
 
 @Composable
-private fun Figure(label: String, value: String, modifier: Modifier = Modifier) {
-    val c = SamilliTheme.colors
-    Column(modifier) {
-        MonoLabel(label)
-        NoteText(value, size = 17f, weight = FontWeight.Bold, color = c.textPrimary, lineHeight = 22f)
-    }
-}
-
-/** One alert as a manila shelf tag with a stamp. */
-@Composable
-private fun ShelfTag(title: String, detail: String, tag: String, urgent: Boolean, onClick: () -> Unit) {
+private fun Shortcut(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = SamilliTheme.colors
     val shape = RoundedCornerShape(14.dp)
-    val stampColor = if (urgent) c.stampRed else c.stampAmber
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .background(c.tagPaper, shape)
-            .border(1.dp, c.tagEdge, shape)
+    Box(
+        modifier
+            .height(52.dp)
             .clip(shape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+            .border(1.5.dp, c.hand, shape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
-            Modifier
-                .size(10.dp)
-                .background(c.background, CircleShape)
-                .border(1.dp, c.tagEdge, CircleShape),
+        Text(
+            text = label,
+            style = TextStyle(
+                fontFamily = NotebookSerif,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp,
+                color = c.hand,
+            ),
         )
-        Column(Modifier.weight(1f)) {
-            NoteText(title, size = 15.5f, weight = FontWeight.SemiBold, lineHeight = 20f)
-            NoteText(detail, size = 12.5f, color = c.textSecondary, lineHeight = 17f)
-        }
-        Stamp(tag, stampColor)
     }
 }
 
 @Composable
-private fun NotebookHeader(notificationCount: Int, onBellClick: () -> Unit, onMenuClick: () -> Unit) {
+private fun FloorHeader(notificationCount: Int, onBellClick: () -> Unit, onMenuClick: () -> Unit) {
     val c = SamilliTheme.colors
     val hello = remember {
         val h = LocalTime.now().hour
@@ -314,7 +232,7 @@ private fun NotebookHeader(notificationCount: Int, onBellClick: () -> Unit, onMe
                                 fontFamily = NotebookMono,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 9.sp,
-                                color = c.card,
+                                color = c.desk,
                             ),
                         )
                     }
@@ -332,67 +250,4 @@ private fun NotebookHeader(notificationCount: Int, onBellClick: () -> Unit, onMe
         }
     }
     DashedRule(Modifier.padding(horizontal = 16.dp))
-}
-
-@Composable
-private fun NotebookBottomBar(isAdmin: Boolean, selected: Int, onSelect: (Int) -> Unit) {
-    val c = SamilliTheme.colors
-    val tabs = if (isAdmin) {
-        listOf(
-            "Home" to SamilliIcons.Home,
-            "Dispense" to SamilliIcons.Pill,
-            "Receive Stock" to SamilliIcons.BoxPlus,
-            "Registers" to SamilliIcons.ClipboardPlus,
-        )
-    } else {
-        listOf(
-            "Home" to SamilliIcons.Home,
-            "Dispense" to SamilliIcons.Pill,
-            "Inventory" to SamilliIcons.Box,
-            "Sales" to SamilliIcons.Coins,
-        )
-    }
-    Column(Modifier.fillMaxWidth().background(c.card)) {
-        Box(Modifier.fillMaxWidth().height(3.dp).background(c.cardBorder))
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-            horizontalArrangement = Arrangement.SpaceAround,
-        ) {
-            tabs.forEachIndexed { i, (label, icon) ->
-                val on = i == selected
-                val tint = if (on) c.hand else c.textSecondary
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable { onSelect(i) }
-                        .padding(vertical = 2.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(
-                        Modifier
-                            .width(54.dp)
-                            .height(30.dp)
-                            .background(if (on) c.hand.copy(alpha = 0.16f) else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(15.dp)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(icon, contentDescription = null, modifier = Modifier.size(23.dp), tint = tint)
-                    }
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        text = label,
-                        style = TextStyle(
-                            fontFamily = NotebookSerif,
-                            fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold,
-                            fontSize = 11.sp,
-                            color = tint,
-                        ),
-                    )
-                }
-            }
-        }
-    }
 }
