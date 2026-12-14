@@ -23,6 +23,7 @@ enum class Route(val title: String) {
     Till("Cash Count"),
     StockCheck("Stock Check"),
     StaffAccess("Staff Access"),
+    Export("Export Data"),
     Branding("Facility Branding"),
     Settings("Settings"),
 }

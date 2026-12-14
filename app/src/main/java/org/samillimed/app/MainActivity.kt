@@ -75,6 +75,7 @@ import org.samillimed.app.data.branding.Brand
 import org.samillimed.app.data.branding.rememberBrandLoaded
 import org.samillimed.app.ui.branding.BrandingScreen
 import org.samillimed.app.ui.stockcheck.StockCheckHost
+import org.samillimed.app.ui.export.ExportScreen
 
 class MainActivity : ComponentActivity() {
 
@@ -533,6 +534,11 @@ class MainActivity : ComponentActivity() {
                                         // CASH COUNT: check the cash in the till
                                         Route.Till -> {
                                             CashCountScreen(onBack = { nav.back() })
+                                        }
+
+                                        // EXPORT: save the facility's own records to the phone
+                                        Route.Export -> {
+                                            ExportScreen(catalog = catalog, onBack = { nav.back() })
                                         }
 
                                         // BRANDING: the facility's name, logo and colours

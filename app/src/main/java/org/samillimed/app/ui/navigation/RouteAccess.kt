@@ -17,5 +17,6 @@ fun Route.allowed(): Boolean = when (this) {
     Route.StockCheck -> Permissions.can(Permission.COUNT_STOCK)
     Route.StaffAccess -> CurrentUser.isAdmin
     Route.Branding -> CurrentUser.isAdmin
+    Route.Export -> Permissions.can(Permission.EXPORT_DATA)
     else -> true
 }
