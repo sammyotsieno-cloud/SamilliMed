@@ -66,6 +66,10 @@ jobs:
             echo "No signing key configured: this build will be signed with a temporary key."
           fi
 
+      - name: Run automatic tests (a failure here does not stop the build yet)
+        continue-on-error: true
+        run: bash ./gradlew --no-daemon testDebugUnitTest
+
       - name: Build release APK
         run: bash ./gradlew --no-daemon --warning-mode=all --stacktrace assembleRelease
 
