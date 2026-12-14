@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -51,6 +52,7 @@ import org.samillimed.app.ui.theme.pageEdge
 import org.samillimed.app.ui.theme.pencil
 import org.samillimed.app.ui.theme.stampRed
 import org.samillimed.app.ui.walkin.FloorPlan
+import org.samillimed.app.ui.walkin.Walkin
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -162,12 +164,13 @@ fun HomeScreen(
 @Composable
 private fun Shortcut(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = SamilliTheme.colors
+    val accent = if (c.isDark) Color(0xFF8FD1A8) else Walkin.forest
     val shape = RoundedCornerShape(14.dp)
     Box(
         modifier
             .height(52.dp)
             .clip(shape)
-            .border(1.5.dp, c.hand, shape)
+            .border(1.5.dp, accent, shape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -177,7 +180,7 @@ private fun Shortcut(label: String, modifier: Modifier = Modifier, onClick: () -
                 fontFamily = NotebookSerif,
                 fontWeight = FontWeight.Bold,
                 fontSize = 15.sp,
-                color = c.hand,
+                color = accent,
             ),
         )
     }
@@ -186,6 +189,7 @@ private fun Shortcut(label: String, modifier: Modifier = Modifier, onClick: () -
 @Composable
 private fun FloorHeader(notificationCount: Int, onBellClick: () -> Unit, onMenuClick: () -> Unit) {
     val c = SamilliTheme.colors
+    val accent = if (c.isDark) Color(0xFF8FD1A8) else Walkin.forest
     val hello = remember {
         val h = LocalTime.now().hour
         when {
@@ -204,7 +208,7 @@ private fun FloorHeader(notificationCount: Int, onBellClick: () -> Unit, onMenuC
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column {
-            HandText(hello, size = 36)
+            HandText(hello, size = 36, color = accent)
             MonoLabel(date)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -215,7 +219,7 @@ private fun FloorHeader(notificationCount: Int, onBellClick: () -> Unit, onMenuC
                     .clickable(onClick = onBellClick),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(SamilliIcons.Bell, contentDescription = "Notifications", modifier = Modifier.size(24.dp), tint = c.hand)
+                Icon(SamilliIcons.Bell, contentDescription = "Notifications", modifier = Modifier.size(24.dp), tint = accent)
                 if (notificationCount > 0) {
                     Box(
                         Modifier
@@ -245,7 +249,7 @@ private fun FloorHeader(notificationCount: Int, onBellClick: () -> Unit, onMenuC
                     .clickable(onClick = onMenuClick),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(SamilliIcons.Menu, contentDescription = "Menu", modifier = Modifier.size(24.dp), tint = c.hand)
+                Icon(SamilliIcons.Menu, contentDescription = "Menu", modifier = Modifier.size(24.dp), tint = accent)
             }
         }
     }

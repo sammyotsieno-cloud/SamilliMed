@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -32,13 +33,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalContext
@@ -50,7 +55,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.samillimed.app.ui.notebook.HandText
 import org.samillimed.app.ui.theme.NotebookMono
+import kotlinx.coroutines.delay
 import java.time.LocalTime
+import kotlin.math.cos
+import kotlin.math.sin
 
 /** Colours of the pharmacy rooms. Fixed on purpose: the rooms look the same on every phone. */
 object Walkin {
@@ -67,7 +75,7 @@ object Walkin {
     val sage = Color(0xFF7FA39A)
     val ink = Color(0xFF2A2118)
     val pencil = Color(0xFF6B5E4A)
-    val night = Color(0x29242C5C)
+    val night = Color(0x2E1F2A66)
     val lamp = Color(0xFFF8D36A)
 
     /** Evening and night: lamps on and a blue-ish tint over the rooms. */
@@ -88,7 +96,9 @@ private fun DrawScope.glow(s: Float, cx: Float, cy: Float, r: Float, amount: Flo
     val centre = Offset(cx * s, cy * s)
     drawCircle(
         brush = Brush.radialGradient(
-            colors = listOf(Walkin.lamp.copy(alpha = 0.9f), Walkin.lamp.copy(alpha = 0f)),
+            0f to Walkin.lamp.copy(alpha = 0.75f),
+            0.45f to Walkin.lamp.copy(alpha = 0.26f),
+            1f to Walkin.lamp.copy(alpha = 0f),
             center = centre,
             radius = r * s,
         ),
@@ -98,14 +108,30 @@ private fun DrawScope.glow(s: Float, cx: Float, cy: Float, r: Float, amount: Flo
     )
 }
 
-/** A scene drawn on a design grid of vbW x vbH, scaled to fill the card and centred. */
+/**
+ * A scene drawn on a design grid of vbW x vbH, scaled to fill the card and centred. At night the
+ * picture gets a blue tint and then the lamps are drawn on top, so lit areas glow.
+ */
 @Composable
-private fun Scene(vbW: Float, vbH: Float, height: Dp, draw: DrawScope.(Float) -> Unit) {
+private fun Scene(
+    vbW: Float,
+    vbH: Float,
+    height: Dp,
+    night: Boolean,
+    lights: (DrawScope.(Float) -> Unit)? = null,
+    draw: DrawScope.(Float) -> Unit,
+) {
     Canvas(Modifier.fillMaxWidth().height(height).clipToBounds()) {
         val s = maxOf(size.width / vbW, size.height / vbH)
         val ox = (size.width - vbW * s) / 2f
         val oy = (size.height - vbH * s) / 2f
-        translate(ox, oy) { draw(s) }
+        translate(ox, oy) {
+            draw(s)
+            if (night) {
+                drawRect(Walkin.night, Offset.Zero, Size(vbW * s, vbH * s))
+                lights?.invoke(this, s)
+            }
+        }
     }
 }
 
@@ -116,13 +142,14 @@ private fun DrawScope.items(s: Float, list: List<Item>) = list.forEach { rc(s, i
 // ---- the five rooms ----------------------------------------------------------------------------
 
 @Composable
-private fun StoreScene(low: Boolean) {
+private fun StoreScene(low: Boolean, night: Boolean) {
     val f = Walkin.forest
     val t = Walkin.terracotta
     val a = Walkin.amber
     val g = Walkin.sage
-    Scene(176f, 128f, 112.dp) { s ->
+    Scene(176f, 128f, 128.dp, night) { s ->
         rc(s, 0f, 0f, 176f, 128f, Color(0xFFF1E1C4))
+        rc(s, 0f, 122f, 176f, 6f, Color(0xFFD9C7A0))
         rc(s, 6f, 40f, 164f, 5f, Walkin.wood)
         rc(s, 6f, 80f, 164f, 5f, Walkin.wood)
         rc(s, 6f, 120f, 164f, 5f, Walkin.wood)
@@ -154,8 +181,12 @@ private fun StoreScene(low: Boolean) {
 
 @Composable
 private fun OfficeScene(lamp: State<Float>, night: Boolean) {
-    Scene(136f, 128f, 112.dp) { s ->
+    Scene(
+        136f, 128f, 128.dp, night,
+        lights = { s -> glow(s, 106f, 74f, 40f, lamp.value) },
+    ) { s ->
         rc(s, 0f, 0f, 136f, 128f, Color(0xFFEADDC2))
+        rc(s, 0f, 118f, 136f, 10f, Color(0xFFD9C7A0))
         rc(s, 10f, 12f, 44f, 38f, Walkin.plaque, 2f)
         items(
             s,
@@ -165,13 +196,13 @@ private fun OfficeScene(lamp: State<Float>, night: Boolean) {
                 Item(84f, 14f, 40f, 64f, Walkin.wallEdge),
                 Item(88f, 20f, 32f, 16f, Color(0xFFC9B88F)), Item(88f, 42f, 32f, 16f, Color(0xFFC9B88F)),
                 Item(88f, 64f, 32f, 10f, Color(0xFFC9B88F)),
-                Item(10f, 84f, 116f, 10f, Walkin.wood, 2f), Item(16f, 94f, 6f, 30f, Walkin.woodDark),
-                Item(114f, 94f, 6f, 30f, Walkin.woodDark),
+                Item(24f, 104f, 90f, 12f, Color(0xFFB7503A), 3f),
+                Item(10f, 84f, 116f, 10f, Walkin.wood, 2f), Item(16f, 94f, 6f, 28f, Walkin.woodDark),
+                Item(114f, 94f, 6f, 28f, Walkin.woodDark),
                 Item(26f, 64f, 34f, 20f, Walkin.ink, 2f), Item(29f, 67f, 28f, 14f, Walkin.sage),
                 Item(68f, 76f, 26f, 8f, Walkin.plaque),
             ),
         )
-        glow(s, 106f, 78f, 26f, if (night) lamp.value else 0f)
         rc(s, 104f, 70f, 3f, 14f, Walkin.ink)
         val shade = Path().apply {
             moveTo(96f * s, 70f * s); lineTo(114f * s, 70f * s); lineTo(108f * s, 60f * s); lineTo(102f * s, 60f * s); close()
@@ -186,7 +217,13 @@ private fun DispensaryScene(lamp: State<Float>, bob: State<Float>, night: Boolea
     val t = Walkin.terracotta
     val a = Walkin.amber
     val g = Walkin.sage
-    Scene(322f, 148f, 130.dp) { s ->
+    Scene(
+        322f, 148f, 150.dp, night,
+        lights = { s ->
+            glow(s, 251f, 30f, 62f, lamp.value)
+            glow(s, 251f, 98f, 40f, lamp.value * 0.7f)
+        },
+    ) { s ->
         rc(s, 0f, 0f, 322f, 148f, Color(0xFFF4E4C6))
         rc(s, 0f, 108f, 322f, 40f, Color(0xFF9CC5B5))
         rc(s, 10f, 30f, 302f, 5f, Walkin.wood)
@@ -226,13 +263,18 @@ private fun DispensaryScene(lamp: State<Float>, bob: State<Float>, night: Boolea
                 Item(238f, 80f, 28f, 8f, Walkin.plaque),
             ),
         )
-        glow(s, 300f, 90f, 34f, if (night) lamp.value else 0f)
+        // A pendant lamp hangs over the counter.
+        rc(s, 250f, 0f, 2f, 16f, Walkin.ink)
+        val shade = Path().apply {
+            moveTo(240f * s, 24f * s); lineTo(262f * s, 24f * s); lineTo(256f * s, 14f * s); lineTo(246f * s, 14f * s); close()
+        }
+        drawPath(shade, Walkin.forest)
     }
 }
 
 @Composable
-private fun CashScene() {
-    Scene(176f, 108f, 96.dp) { s ->
+private fun CashScene(clock: State<LocalTime>, night: Boolean) {
+    Scene(176f, 108f, 108.dp, night) { s ->
         rc(s, 0f, 0f, 176f, 108f, Color(0xFFEADDC2))
         rc(s, 0f, 70f, 176f, 38f, Walkin.wood)
         items(
@@ -248,12 +290,35 @@ private fun CashScene() {
                 Item(138f, 56f, 28f, 22f, Walkin.terracotta, 3f), Item(138f, 56f, 28f, 6f, Color(0xFFA8442A)),
             ),
         )
+        // A wall clock that shows the real time.
+        val cx = 150f * s
+        val cy = 22f * s
+        drawCircle(Walkin.plaque, 12f * s, Offset(cx, cy))
+        drawCircle(Walkin.wood, 12f * s, Offset(cx, cy), style = Stroke(width = 2f * s))
+        val now = clock.value
+        val minute = now.minute + now.second / 60f
+        val hour = (now.hour % 12) + minute / 60f
+        val hAngle = Math.toRadians((hour * 30f).toDouble())
+        val mAngle = Math.toRadians((minute * 6f).toDouble())
+        drawLine(
+            Walkin.ink, Offset(cx, cy),
+            Offset(cx + (6f * s * sin(hAngle)).toFloat(), cy - (6f * s * cos(hAngle)).toFloat()),
+            strokeWidth = 2f * s,
+        )
+        drawLine(
+            Walkin.ink, Offset(cx, cy),
+            Offset(cx + (9f * s * sin(mAngle)).toFloat(), cy - (9f * s * cos(mAngle)).toFloat()),
+            strokeWidth = 1.2f * s,
+        )
     }
 }
 
 @Composable
-private fun DoorScene(notices: Int) {
-    Scene(136f, 108f, 96.dp) { s ->
+private fun DoorScene(notices: Int, night: Boolean) {
+    Scene(
+        136f, 108f, 108.dp, night,
+        lights = { s -> glow(s, 99f, 40f, 34f, 0.8f) },
+    ) { s ->
         rc(s, 0f, 0f, 136f, 108f, Color(0xFFEADDC2))
         rc(s, 8f, 12f, 52f, 56f, Walkin.wood)
         rc(s, 11f, 15f, 46f, 50f, Color(0xFFC9A66B))
@@ -271,6 +336,62 @@ private fun DoorScene(notices: Int) {
     }
 }
 
+// ---- corridors and the entrance ------------------------------------------------------------------
+
+/** A strip of floor between two rows of rooms, with a footpath and a staff member walking along it. */
+@Composable
+private fun Corridor(progress: State<Float>, modifier: Modifier = Modifier) {
+    Canvas(modifier.fillMaxWidth().height(26.dp)) {
+        val midY = size.height / 2f
+        val pad = 6.dp.toPx()
+        drawLine(
+            color = Walkin.wallEdge.copy(alpha = 0.8f),
+            start = Offset(pad, midY),
+            end = Offset(size.width - pad, midY),
+            strokeWidth = 2.dp.toPx(),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 12f)),
+        )
+        val x = 18.dp.toPx() + progress.value * (size.width - 36.dp.toPx())
+        // seen from above: shadow, white shoulders, head
+        drawOval(Color(0x22000000), Offset(x - 8.dp.toPx(), midY - 3.dp.toPx()), Size(16.dp.toPx(), 12.dp.toPx()))
+        drawRoundRect(
+            Color.White, Offset(x - 8.dp.toPx(), midY - 7.dp.toPx()), Size(16.dp.toPx(), 10.dp.toPx()),
+            CornerRadius(5.dp.toPx(), 5.dp.toPx()),
+        )
+        drawCircle(Color(0xFFE8B896), 4.5.dp.toPx(), Offset(x, midY - 2.dp.toPx()))
+    }
+}
+
+/** The bottom wall of the pharmacy with a doorway and a mat. */
+@Composable
+private fun Entrance(modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().height(34.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxWidth().height(34.dp)) {
+            val w = size.width
+            val gapHalf = 34.dp.toPx()
+            val top = 4.dp.toPx()
+            val thick = 8.dp.toPx()
+            drawRoundRect(Walkin.wood, Offset(0f, top), Size(w / 2f - gapHalf, thick), CornerRadius(3.dp.toPx(), 3.dp.toPx()))
+            drawRoundRect(Walkin.wood, Offset(w / 2f + gapHalf, top), Size(w / 2f - gapHalf, thick), CornerRadius(3.dp.toPx(), 3.dp.toPx()))
+            drawRoundRect(
+                Walkin.terracotta, Offset(w / 2f - 26.dp.toPx(), top + thick + 3.dp.toPx()), Size(52.dp.toPx(), 12.dp.toPx()),
+                CornerRadius(3.dp.toPx(), 3.dp.toPx()),
+            )
+        }
+        Text(
+            text = "ENTRANCE",
+            modifier = Modifier.padding(top = 22.dp),
+            style = TextStyle(
+                fontFamily = NotebookMono,
+                fontWeight = FontWeight.Medium,
+                fontSize = 9.sp,
+                letterSpacing = 1.sp,
+                color = Walkin.pencil,
+            ),
+        )
+    }
+}
+
 // ---- a room card: scene on top, a hand-lettered plaque below -------------------------------------
 
 @Composable
@@ -285,6 +406,7 @@ private fun Room(
     val shape = RoundedCornerShape(12.dp)
     Column(
         modifier
+            .shadow(4.dp, shape)
             .clip(shape)
             .background(Walkin.wall)
             .border(2.dp, Walkin.wallEdge, shape)
@@ -329,8 +451,8 @@ private fun Room(
 
 /**
  * The pharmacy as a floor plan. Each room is a tappable little scene; what it shows comes from
- * the app's real data. Nothing here is staged: a gap on the shelf appears only when stock is low,
- * and notes are pinned on the door only for real notices.
+ * the app's real data. A gap on the shelf appears only when stock is low, and notes are pinned on
+ * the door only for real notices. The walking figure and the lamps are scenery.
  */
 @Composable
 fun FloorPlan(
@@ -380,6 +502,32 @@ fun FloorPlan(
             label = "bob",
         )
     }
+    val walkA: State<Float> = if (still) {
+        rememberUpdatedState(0.3f)
+    } else {
+        infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(16000, easing = LinearEasing), RepeatMode.Reverse),
+            label = "walkA",
+        )
+    }
+    val walkB: State<Float> = if (still) {
+        rememberUpdatedState(0.7f)
+    } else {
+        infinite.animateFloat(
+            initialValue = 1f,
+            targetValue = 0f,
+            animationSpec = infiniteRepeatable(tween(21000, easing = LinearEasing), RepeatMode.Reverse),
+            label = "walkB",
+        )
+    }
+    val clock = produceState(LocalTime.now()) {
+        while (true) {
+            delay(20_000L)
+            value = LocalTime.now()
+        }
+    }
 
     Box(
         modifier
@@ -387,7 +535,7 @@ fun FloorPlan(
             .background(Walkin.woodDark, RoundedCornerShape(20.dp))
             .padding(bottom = 4.dp),
     ) {
-        Box(
+        Column(
             Modifier
                 .fillMaxWidth()
                 .background(Walkin.wood, RoundedCornerShape(20.dp))
@@ -397,30 +545,38 @@ fun FloorPlan(
                 Modifier
                     .fillMaxWidth()
                     .background(Walkin.floor, RoundedCornerShape(12.dp))
-                    .padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .drawBehind {
+                        // floor tiles
+                        val step = 28.dp.toPx()
+                        var x = step
+                        while (x < size.width) {
+                            drawLine(Walkin.wallEdge.copy(alpha = 0.22f), Offset(x, 0f), Offset(x, size.height), strokeWidth = 1f)
+                            x += step
+                        }
+                        var y = step
+                        while (y < size.height) {
+                            drawLine(Walkin.wallEdge.copy(alpha = 0.22f), Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
+                            y += step
+                        }
+                    }
+                    .padding(start = 10.dp, end = 10.dp, top = 10.dp),
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Room("Store room", storeStatus, Modifier.weight(1.3f), onClick = onStore) { StoreScene(storeLow) }
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Room("Store room", storeStatus, Modifier.weight(1.3f), onClick = onStore) { StoreScene(storeLow, night) }
                     Room("Office", officeStatus, Modifier.weight(1f), enabled = officeEnabled, onClick = onOffice) {
                         OfficeScene(lamp, night)
                     }
                 }
+                Corridor(walkA)
                 Room("Dispensary", dispensaryStatus, Modifier.fillMaxWidth(), onClick = onDispensary) {
                     DispensaryScene(lamp, bob, night)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Room("Cash office", cashStatus, Modifier.weight(1.3f), onClick = onCash) { CashScene() }
-                    Room("Front door", doorStatus, Modifier.weight(1f), onClick = onDoor) { DoorScene(notices) }
+                Corridor(walkB)
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Room("Cash office", cashStatus, Modifier.weight(1.3f), onClick = onCash) { CashScene(clock, night) }
+                    Room("Front door", doorStatus, Modifier.weight(1f), onClick = onDoor) { DoorScene(notices, night) }
                 }
-            }
-            if (night) {
-                Box(
-                    Modifier
-                        .matchParentSize()
-                        .padding(0.dp)
-                        .background(Walkin.night, RoundedCornerShape(12.dp)),
-                )
+                Entrance()
             }
         }
     }
