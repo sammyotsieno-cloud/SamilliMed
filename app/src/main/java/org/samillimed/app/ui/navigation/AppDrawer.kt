@@ -75,9 +75,14 @@ fun Route.icon(): ImageVector = when (this) {
     Route.StockCheck -> SamilliIcons.Box
     Route.Branding -> MoreIcons.Settings
     Route.Export -> MoreIcons.Reports
+    Route.Dispensary -> SamilliIcons.Pill
+    Route.Store -> SamilliIcons.Box
+    Route.CashOffice -> SamilliIcons.Coins
+    Route.Office -> MoreIcons.Settings
+    Route.Door -> SamilliIcons.Bell
 }
 
-private val LogOutIcon: ImageVector = ImageVector.Builder(
+internal val LogOutIcon: ImageVector = ImageVector.Builder(
     name = "LogOut",
     defaultWidth = 24.dp,
     defaultHeight = 24.dp,

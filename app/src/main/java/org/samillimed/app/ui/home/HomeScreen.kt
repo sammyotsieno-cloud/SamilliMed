@@ -5,6 +5,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,7 +32,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -37,7 +45,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.samillimed.app.data.facility.Permission
 import org.samillimed.app.data.facility.Permissions
+import org.samillimed.app.ui.book.BookRooms
+import org.samillimed.app.ui.book.pageNumber
+import org.samillimed.app.ui.book.plainLine
+import org.samillimed.app.ui.book.roomFunctions
+import org.samillimed.app.ui.book.roomVisible
+import org.samillimed.app.ui.icons.MoreIcons
 import org.samillimed.app.ui.icons.SamilliIcons
+import org.samillimed.app.ui.navigation.Route
+import org.samillimed.app.ui.navigation.allowed
 import org.samillimed.app.ui.inventory.fmtNumber
 import org.samillimed.app.ui.notebook.DashedRule
 import org.samillimed.app.ui.notebook.HandText
@@ -48,6 +64,7 @@ import org.samillimed.app.ui.theme.NotebookSerif
 import org.samillimed.app.ui.theme.SamilliTheme
 import org.samillimed.app.ui.theme.desk
 import org.samillimed.app.ui.theme.hand
+import org.samillimed.app.ui.theme.ink
 import org.samillimed.app.ui.theme.pageEdge
 import org.samillimed.app.ui.theme.pencil
 import org.samillimed.app.ui.theme.stampRed
@@ -58,34 +75,26 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
 /**
- * Home: the pharmacy as a floor plan. Tap a room to walk into it.
+ * Home is the contents page of the book: the pharmacy as a sketched floor plan, with the
+ * contents lines under it. Tap a room to walk in.
  *
- * onMenuClick:    the menu button was tapped.
- * onTabSelected:  shortcuts: 1 Dispense, 2 Receive Stock, 3 Register (managers).
- * onOpenAlerts:   the bell or the front door were tapped.
- * onOpenSales:    the Sales shortcut was tapped.
- * onOpenReports:  the office was tapped.
- * onOpenInventory: the store room was tapped.
- * onOpenTill:     the cash office was tapped.
+ * onOpen:         open a screen or a room.
+ * onOpenSettings: the pencil-case button.
  */
 @Composable
 fun HomeScreen(
     data: HomeData,
     modifier: Modifier = Modifier,
-    onMenuClick: () -> Unit = {},
-    onTabSelected: (Int) -> Unit = {},
-    onOpenAlerts: () -> Unit = {},
-    onOpenSales: () -> Unit = {},
-    onOpenReports: () -> Unit = {},
-    onOpenInventory: () -> Unit = {},
-    onOpenTill: () -> Unit = {},
-    isAdmin: Boolean = true,
+    onOpen: (Route) -> Unit = {},
+    onOpenSettings: () -> Unit = {},
 ) {
     val c = SamilliTheme.colors
     val alerts = data.alerts
     val bills = data.today.billCount
     val canReports = Permissions.can(Permission.VIEW_REPORTS)
+    val canCosts = Permissions.can(Permission.VIEW_COSTS)
     val manager = Permissions.can(Permission.RECEIVE_STOCK) && Permissions.can(Permission.REGISTER_ITEMS)
+    val rooms = BookRooms.filter { roomVisible(it) }
 
     val low = alerts?.lowProducts ?: 0
     val storeStatus = when {
@@ -101,8 +110,8 @@ fun HomeScreen(
         else -> "Counter open · $bills bills today"
     }
     val officeStatus = when {
-        !canReports -> "Managers only"
-        isAdmin && data.salesLoaded -> "KSh " + fmtNumber(data.today.profitCents / 100L) + " profit today"
+        !canReports -> "Staff and settings"
+        canCosts && data.salesLoaded -> "KSh " + fmtNumber(data.today.profitCents / 100L) + " profit today"
         else -> "Reports and settings"
     }
     val total = alerts?.total ?: 0
@@ -113,50 +122,136 @@ fun HomeScreen(
         else -> "$total notices pinned"
     }
 
+    val shortcuts = (if (manager) listOf(Route.ReceiveStock, Route.Register) else listOf(Route.Inventory, Route.Sales))
+        .filter { it.allowed() }
+
     Column(modifier.fillMaxSize().background(c.desk)) {
-        FloorHeader(notificationCount = total, onBellClick = onOpenAlerts, onMenuClick = onMenuClick)
+        FloorHeader(notificationCount = total, onBellClick = { onOpen(Route.Alerts) }, onSettingsClick = onOpenSettings)
 
-        Column(
-            Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 6.dp)
-                .windowInsetsPadding(WindowInsets.navigationBars),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            FloorPlan(
-                storeStatus = storeStatus,
-                storeLow = low > 0,
-                dispensaryStatus = dispensaryStatus,
-                cashStatus = "Count the drawer",
-                officeStatus = officeStatus,
-                officeEnabled = canReports,
-                doorStatus = doorStatus,
-                notices = total,
-                onStore = onOpenInventory,
-                onDispensary = { onTabSelected(1) },
-                onCash = onOpenTill,
-                onOffice = { if (canReports) onOpenReports() },
-                onDoor = onOpenAlerts,
-            )
-
-            MonoLabel("Shortcuts")
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (manager) {
-                    Shortcut("Receive stock", Modifier.weight(1f)) { onTabSelected(2) }
-                    Shortcut("Register items", Modifier.weight(1f)) { onTabSelected(3) }
-                } else {
-                    Shortcut("Inventory", Modifier.weight(1f)) { onTabSelected(2) }
-                    Shortcut("Sales", Modifier.weight(1f)) { onOpenSales() }
+        BoxWithConstraints(Modifier.weight(1f)) {
+            // On a wide page the plan and the contents lines sit side by side, so nothing is blank.
+            val wide = maxWidth >= 600.dp
+            val plan: @Composable () -> Unit = {
+                FloorPlan(
+                    storeStatus = storeStatus,
+                    storeLow = low > 0,
+                    dispensaryStatus = dispensaryStatus,
+                    cashStatus = "Count the drawer",
+                    officeStatus = officeStatus,
+                    officeEnabled = roomVisible(Route.Office),
+                    doorStatus = doorStatus,
+                    notices = total,
+                    onStore = { onOpen(Route.Store) },
+                    onDispensary = { onOpen(Route.Dispensary) },
+                    onCash = { onOpen(Route.CashOffice) },
+                    onOffice = { if (roomVisible(Route.Office)) onOpen(Route.Office) },
+                    onDoor = { onOpen(Route.Door) },
+                )
+            }
+            val lines: @Composable () -> Unit = {
+                MonoLabel("Contents")
+                rooms.forEach { room ->
+                    ContentsLine(
+                        title = room.title,
+                        detail = roomFunctions(room).filter { it.allowed() }.joinToString(" · ") { it.title },
+                        page = room.pageNumber().toString(),
+                    ) { onOpen(room) }
+                }
+                ContentsLine(
+                    title = "Settings",
+                    detail = Route.Settings.plainLine(),
+                    page = "•",
+                ) { onOpenSettings() }
+                if (shortcuts.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    MonoLabel("Quick ways in")
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        shortcuts.forEach { r ->
+                            Shortcut(r.title, Modifier.weight(1f)) { onOpen(r) }
+                        }
+                    }
                 }
             }
 
-            NoteText(
-                text = "Tap a room to walk in. A gap on the shelf means stock really is low, and notes on the door are real notices.",
-                size = 13f,
-                color = c.pencil,
+            if (wide) {
+                Row(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())
+                            .windowInsetsPadding(WindowInsets.navigationBars),
+                    ) { plan() }
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())
+                            .windowInsetsPadding(WindowInsets.navigationBars),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) { lines() }
+                }
+            } else {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .windowInsetsPadding(WindowInsets.navigationBars),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    plan()
+                    Spacer(Modifier.height(8.dp))
+                    lines()
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+        }
+    }
+}
+
+/** One line of the contents: the name, dotted leaders, the page number, and what is inside. */
+@Composable
+private fun ContentsLine(title: String, detail: String, page: String, onClick: () -> Unit) {
+    val c = SamilliTheme.colors
+    val leader = c.pencil.copy(alpha = 0.6f)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClickLabel = "Open $title", role = Role.Button, onClick = onClick)
+            .padding(vertical = 6.dp, horizontal = 2.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                title,
+                style = TextStyle(
+                    fontFamily = NotebookSerif,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp,
+                    color = c.ink,
+                ),
             )
-            Spacer(Modifier.height(8.dp))
+            Box(
+                Modifier
+                    .weight(1f)
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                    .height(8.dp)
+                    .drawBehind {
+                        drawLine(
+                            color = leader,
+                            start = Offset(0f, size.height),
+                            end = Offset(size.width, size.height),
+                            strokeWidth = 2.dp.toPx(),
+                            cap = StrokeCap.Round,
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(0.1f, 7.dp.toPx())),
+                        )
+                    },
+            )
+            MonoLabel(page, color = c.ink)
+        }
+        if (detail.isNotEmpty()) {
+            NoteText(detail, size = 12.5f, color = c.pencil)
         }
     }
 }
@@ -187,7 +282,7 @@ private fun Shortcut(label: String, modifier: Modifier = Modifier, onClick: () -
 }
 
 @Composable
-private fun FloorHeader(notificationCount: Int, onBellClick: () -> Unit, onMenuClick: () -> Unit) {
+private fun FloorHeader(notificationCount: Int, onBellClick: () -> Unit, onSettingsClick: () -> Unit) {
     val c = SamilliTheme.colors
     val accent = if (c.isDark) Color(0xFF8FD1A8) else Walkin.forest
     val hello = remember {
@@ -216,7 +311,7 @@ private fun FloorHeader(notificationCount: Int, onBellClick: () -> Unit, onMenuC
                 Modifier
                     .size(48.dp)
                     .clip(CircleShape)
-                    .clickable(onClick = onBellClick),
+                    .clickable(onClickLabel = "Notices", role = Role.Button, onClick = onBellClick),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(SamilliIcons.Bell, contentDescription = "Notifications", modifier = Modifier.size(24.dp), tint = accent)
@@ -246,10 +341,10 @@ private fun FloorHeader(notificationCount: Int, onBellClick: () -> Unit, onMenuC
                 Modifier
                     .size(48.dp)
                     .clip(CircleShape)
-                    .clickable(onClick = onMenuClick),
+                    .clickable(onClickLabel = "Settings", role = Role.Button, onClick = onSettingsClick),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(SamilliIcons.Menu, contentDescription = "Menu", modifier = Modifier.size(24.dp), tint = accent)
+                Icon(MoreIcons.Settings, contentDescription = "Settings", modifier = Modifier.size(24.dp), tint = accent)
             }
         }
     }

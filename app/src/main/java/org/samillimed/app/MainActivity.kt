@@ -60,7 +60,9 @@ import org.samillimed.app.ui.reports.BillsScreen
 import org.samillimed.app.ui.reports.ReportsHost
 import org.samillimed.app.ui.settings.SettingsScreen
 import org.samillimed.app.ui.settings.rememberAppSettings
-import org.samillimed.app.ui.splash.SamilliSplashHost
+import org.samillimed.app.ui.book.BookCoverHost
+import org.samillimed.app.ui.book.BookShell
+import org.samillimed.app.ui.book.RoomPage
 import org.samillimed.app.ui.theme.SamilliMedTheme
 import java.time.LocalDate
 import org.samillimed.app.data.catalog.ServiceKind
@@ -145,9 +147,9 @@ class MainActivity : ComponentActivity() {
                 font = settings.font,
                 textSize = settings.textSize,
             ) {
-                SamilliSplashHost(
-                    playSplash = savedInstanceState == null,
-                    onSplashFinished = {
+                BookCoverHost(
+                    playCover = savedInstanceState == null,
+                    onOpened = {
                         splashDone = true
                     },
                 ) {
@@ -227,33 +229,32 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
-                        AppDrawer(
-                            drawerState = drawerState,
+                        // Moving around the book. go opens a page from inside a room;
+                        // jump is for the tabs (back then returns to the contents).
+                        val go: (Route) -> Unit = { route ->
+                            productForm = null
+                            serviceForm = null
+                            if (route == Route.RegisteredServices) servicesKind = "ALL"
+                            if (route == Route.Register) {
+                                showRegister = true
+                            } else {
+                                nav.navigate(route)
+                            }
+                            Unit
+                        }
+                        val jump: (Route) -> Unit = { route ->
+                            productForm = null
+                            serviceForm = null
+                            nav.jumpTo(route)
+                        }
+
+                        BookShell(
                             current = nav.current,
-                            onNavigate = { route ->
-                                val viaDrawer = drawerState.isOpen
-                                if (route == Route.RegisteredServices) servicesKind = "ALL"
-                                scope.launch {
-                                    drawerState.close()
-                                }
-
-                                productForm = null
-                                serviceForm = null
-
-                                if (route == Route.Register) {
-                                    showRegister = true
-                                } else {
-                                    nav.navigate(route, fromMenu = viaDrawer)
-                                }
-                                Unit
-                            },
+                            homeData = homeData,
+                            onNavigate = go,
+                            onJump = jump,
                             userEmail = "${auth.email} (${CurrentUser.roleLabel()})",
-                            isAdmin = CurrentUser.isAdmin,
                             onSignOut = {
-                                scope.launch {
-                                    drawerState.close()
-                                }
-
                                 showSignOut = true
                             },
                         ) {
@@ -348,45 +349,12 @@ class MainActivity : ComponentActivity() {
                                 else -> {
                                     when (nav.current) {
 
-                                        // HOME
+                                        // HOME: the contents page, a sketched floor plan
                                         Route.Home -> {
                                             HomeScreen(
                                                 data = homeData,
-                                                onMenuClick = {
-                                                    scope.launch {
-                                                        drawerState.open()
-                                                    }
-                                                },
-                                                isAdmin = Permissions.can(Permission.VIEW_COSTS),
-                                                onTabSelected = { index ->
-                                                    val admin = Permissions.can(Permission.RECEIVE_STOCK) && Permissions.can(Permission.REGISTER_ITEMS)
-                                                    when (index) {
-                                                        1 -> nav.navigate(Route.Dispense)
-                                                        2 -> nav.navigate(if (admin) Route.ReceiveStock else Route.Inventory)
-                                                        3 -> {
-                                                            if (admin) {
-                                                                showRegister = true
-                                                            } else {
-                                                                nav.navigate(Route.Sales)
-                                                            }
-                                                            Unit
-                                                        }
-                                                        else -> Unit
-                                                    }
-                                                },
-                                                onOpenAlerts = {
-                                                    nav.navigate(Route.Alerts)
-                                                },
-                                                onOpenSales = {
-                                                    nav.navigate(Route.Sales)
-                                                },
-                                                onOpenReports = {
-                                                    if (Permissions.can(Permission.VIEW_REPORTS)) nav.navigate(Route.Reports)
-                                                },
-                                                onOpenTill = { nav.navigate(Route.Till) },
-                                                onOpenInventory = {
-                                                    nav.navigate(Route.Inventory)
-                                                },
+                                                onOpen = go,
+                                                onOpenSettings = { go(Route.Settings) },
                                             )
                                         }
 
@@ -550,6 +518,18 @@ class MainActivity : ComponentActivity() {
                                         Route.StaffAccess -> {
                                             StaffAccessScreen(onBack = { nav.back() })
                                         }
+
+                                        // THE FIVE ROOMS: each lists what it holds
+                                        Route.Dispensary, Route.Store, Route.CashOffice, Route.Office, Route.Door -> {
+                                            RoomPage(
+                                                room = nav.current,
+                                                homeData = homeData,
+                                                onOpen = go,
+                                                onBack = { nav.back() },
+                                                onSignOut = { showSignOut = true },
+                                            )
+                                        }
+
 
                                         // NOT BUILT YET: Drug Index
                                         else -> {

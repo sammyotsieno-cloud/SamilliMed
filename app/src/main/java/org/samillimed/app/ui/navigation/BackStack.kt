@@ -26,6 +26,13 @@ enum class Route(val title: String) {
     Export("Export Data"),
     Branding("Facility Branding"),
     Settings("Settings"),
+
+    // The five rooms of the pharmacy. Each is a page that lists what the room holds.
+    Dispensary("Dispensary"),
+    Store("Store room"),
+    CashOffice("Cash office"),
+    Office("Manager's office"),
+    Door("Front door"),
 }
 
 /**
@@ -45,6 +52,19 @@ class BackStack(initial: List<Route> = listOf(Route.Home)) {
 
     /** Set by the main screen: reopens the side menu. */
     var onReturnToMenu: (() -> Unit)? = null
+
+    /** Jumps to a room or the contents from a tab: the history becomes Home, then that page. */
+    fun jumpTo(route: Route) {
+        if (route == current) return
+        while (stack.size > 1) {
+            stack.removeAt(stack.lastIndex)
+            menuFlags.removeAt(menuFlags.lastIndex)
+        }
+        if (route != stack[0]) {
+            stack.add(route)
+            menuFlags.add(false)
+        }
+    }
 
     val current: Route get() = stack.last()
 

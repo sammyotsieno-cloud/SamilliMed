@@ -581,3 +581,37 @@ fun FloorPlan(
         }
     }
 }
+
+/**
+ * One room's picture, for the top of that room's page. room is one of
+ * "dispensary", "store", "cash", "office", "door". Same scenes as the floor plan, without
+ * the walking figure; the lamps stay lit.
+ */
+@Composable
+fun RoomIllustration(room: String, storeLow: Boolean, notices: Int, modifier: Modifier = Modifier) {
+    val night = remember { Walkin.isNight() }
+    val lamp = rememberUpdatedState(1f)
+    val bob = rememberUpdatedState(0f)
+    val clock = produceState(LocalTime.now()) {
+        while (true) {
+            delay(20_000L)
+            value = LocalTime.now()
+        }
+    }
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Walkin.wall)
+            .border(2.dp, Walkin.wallEdge, shape),
+    ) {
+        when (room) {
+            "store" -> StoreScene(storeLow, night)
+            "office" -> OfficeScene(lamp, night)
+            "cash" -> CashScene(clock, night)
+            "door" -> DoorScene(notices, night)
+            else -> DispensaryScene(lamp, bob, night)
+        }
+    }
+}
