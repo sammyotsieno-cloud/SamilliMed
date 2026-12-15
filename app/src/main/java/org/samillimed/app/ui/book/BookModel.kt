@@ -2,7 +2,13 @@ package org.samillimed.app.ui.book
 
 import android.content.Context
 import android.provider.Settings
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import org.samillimed.app.data.branding.Brand
+import org.samillimed.app.ui.theme.SamilliTheme
+import org.samillimed.app.ui.theme.parseHexColor
 import org.samillimed.app.ui.navigation.Route
 import org.samillimed.app.ui.navigation.allowed
 import org.samillimed.app.ui.walkin.Walkin
@@ -106,4 +112,22 @@ internal fun animationsOff(context: Context): Boolean = try {
     Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 } catch (e: Exception) {
     false
+}
+
+/** Who is signed in, shown at the foot of the contents page. Set by the book around every screen. */
+val LocalSignedInAs = compositionLocalOf<String?> { null }
+
+/**
+ * The colour of the book's cloth: the cover, the spiral binding and the screen headers. It is the
+ * facility's own main colour when one is set, so the book looks like the facility's book.
+ */
+@Composable
+fun bookCloth(): Color {
+    val dark = SamilliTheme.colors.isDark
+    val brand = parseHexColor(Brand.primaryHex)
+    return if (brand != null) {
+        lerp(brand, Color.Black, if (dark) 0.6f else 0.42f)
+    } else {
+        if (dark) Color(0xFF14291F) else Color(0xFF1F4A36)
+    }
 }

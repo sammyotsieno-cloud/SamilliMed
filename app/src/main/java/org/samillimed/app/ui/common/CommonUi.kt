@@ -43,6 +43,12 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import org.samillimed.app.ui.theme.NotebookHand
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.samillimed.app.ui.icons.MoreIcons
@@ -80,7 +86,10 @@ object CommonIcons {
 
 // ---- header -----------------------------------------------------------------------------------
 
-/** Green header with a back arrow, a title and an optional line under it. */
+/**
+ * The header of every screen inside a room: a band of the book's cloth (the facility's own colour)
+ * with a stitched edge, a back arrow, a hand-lettered title and an optional line under it.
+ */
 @Composable
 fun ScreenHeader(
     title: String,
@@ -90,40 +99,53 @@ fun ScreenHeader(
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val c = SamilliTheme.colors
-    val shape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
+    val stitch = c.onHeader.copy(alpha = 0.35f)
     Row(
         modifier
             .fillMaxWidth()
-            .shadow(10.dp, shape, clip = false)
-            .background(Brush.linearGradient(listOf(c.headerStart, c.headerEnd)), shape)
+            .background(c.headerStart)
             .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(start = 12.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+            .drawBehind {
+                drawLine(
+                    color = stitch,
+                    start = Offset(12.dp.toPx(), size.height - 5.dp.toPx()),
+                    end = Offset(size.width - 12.dp.toPx(), size.height - 5.dp.toPx()),
+                    strokeWidth = 1.5.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx())),
+                )
+            }
+            .padding(start = 10.dp, end = 14.dp, top = 6.dp, bottom = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
-                .size(40.dp)
+                .size(44.dp)
                 .clip(CircleShape)
                 .background(Color(0x17F3ECD8))
-                .clickable(onClick = onBack),
+                .clickable(onClickLabel = "Go back", role = Role.Button, onClick = onBack),
             contentAlignment = Alignment.Center,
         ) {
             Icon(MoreIcons.ArrowLeft, contentDescription = "Back", modifier = Modifier.size(22.dp), tint = c.onHeader)
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 text = title,
                 color = c.onHeader,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                style = TextStyle(
+                    fontFamily = NotebookHand,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 30.sp,
+                    lineHeight = 32.sp,
+                    color = c.onHeader,
+                ),
             )
             if (subtitle != null) {
                 Text(
                     text = subtitle,
-                    color = c.onHeader.copy(alpha = 0.7f),
+                    color = c.onHeader.copy(alpha = 0.75f),
                     fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

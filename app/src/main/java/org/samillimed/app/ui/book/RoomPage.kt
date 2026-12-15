@@ -47,6 +47,7 @@ import org.samillimed.app.ui.theme.NotebookMono
 import org.samillimed.app.ui.theme.NotebookSerif
 import org.samillimed.app.ui.theme.SamilliTheme
 import org.samillimed.app.ui.theme.desk
+import org.samillimed.app.ui.theme.hand
 import org.samillimed.app.ui.theme.ink
 import org.samillimed.app.ui.theme.page
 import org.samillimed.app.ui.theme.pageEdge
@@ -69,7 +70,7 @@ fun RoomPage(
     modifier: Modifier = Modifier,
 ) {
     val c = SamilliTheme.colors
-    val accent = if (c.isDark) Color(0xFF8FD1A8) else Walkin.forest
+    val accent = c.hand
     val items = roomFunctions(room).filter { it.allowed() }
     val alerts = homeData.alerts
     val low = alerts?.lowProducts ?: 0

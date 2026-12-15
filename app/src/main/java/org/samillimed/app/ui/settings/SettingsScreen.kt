@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import org.samillimed.app.ui.common.ScreenHeader
 import androidx.compose.ui.unit.sp
 import org.samillimed.app.ui.home.IconChip
 import org.samillimed.app.ui.home.SamilliCard
@@ -62,28 +63,7 @@ fun SettingsScreen(
     val shape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
 
     Column(modifier.fillMaxSize().background(c.background)) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .shadow(10.dp, shape, clip = false)
-                .background(Brush.linearGradient(listOf(c.headerStart, c.headerEnd)), shape)
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(start = 12.dp, end = 20.dp, top = 8.dp, bottom = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(Color(0x17F3ECD8))
-                    .clickable(onClick = onBack),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(MoreIcons.ArrowLeft, contentDescription = "Back", modifier = Modifier.size(22.dp), tint = c.onHeader)
-            }
-            Spacer(Modifier.width(12.dp))
-            Text(text = "Settings", color = c.onHeader, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        }
+        ScreenHeader(title = "Settings", onBack = onBack)
 
         Column(
             Modifier

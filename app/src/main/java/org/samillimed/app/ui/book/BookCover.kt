@@ -16,7 +16,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -50,16 +52,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.samillimed.app.data.branding.Brand
+import org.samillimed.app.ui.branding.LogoPlate
 import org.samillimed.app.ui.theme.NotebookHand
 import org.samillimed.app.ui.theme.NotebookMono
 import kotlin.math.max
 import kotlin.math.min
 
-private val ClothLight = Color(0xFF1F4A36)
-private val ClothDark = Color(0xFF14291F)
-private val Gold = Color(0xFFC9A24B)
-private val PlateCream = Color(0xFFF6EBCB)
-private val PlateInk = Color(0xFF173C2C)
+private val Cream = Color(0xFFF6EBCB)
 
 /**
  * The closed book. It is the first thing you see: a cloth cover with the spiral on the left and a
@@ -101,8 +101,7 @@ fun BookCoverHost(
 private fun CoverFace(progress: Float, canTap: Boolean, onTap: () -> Unit) {
     val density = LocalDensity.current.density
     val context = LocalContext.current
-    val dark = org.samillimed.app.ui.theme.SamilliTheme.colors.isDark
-    val cloth = if (dark) ClothDark else ClothLight
+    val cloth = bookCloth()
     val source = remember { MutableInteractionSource() }
 
     BoxWithConstraints(
@@ -135,14 +134,6 @@ private fun CoverFace(progress: Float, canTap: Boolean, onTap: () -> Unit) {
             )
             val binding = 44.dp.toPx()
             drawRect(Color.Black.copy(alpha = 0.28f), Offset.Zero, Size(binding, size.height))
-            val inset = 14.dp.toPx()
-            drawRoundRect(
-                Gold.copy(alpha = 0.85f),
-                topLeft = Offset(binding + inset, inset + 6.dp.toPx()),
-                size = Size(size.width - binding - inset * 2f, size.height - inset * 2f - 12.dp.toPx()),
-                cornerRadius = CornerRadius(8.dp.toPx()),
-                style = Stroke(width = 2.dp.toPx()),
-            )
             val band = 14.dp.toPx()
             drawRect(
                 Color.Black.copy(alpha = 0.45f),
@@ -169,38 +160,41 @@ private fun CoverFace(progress: Float, canTap: Boolean, onTap: () -> Unit) {
             }
         }
 
-        val plateWidth = min(maxWidth.value * 0.62f, 360f).dp
         Column(
             Modifier
                 .align(Alignment.Center)
-                .padding(start = 44.dp)
-                .width(plateWidth)
-                .background(PlateCream, RoundedCornerShape(6.dp))
-                .border(2.dp, Gold, RoundedCornerShape(6.dp))
-                .padding(horizontal = 14.dp, vertical = 20.dp),
+                .padding(start = 44.dp, end = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            if (Brand.logo != null) {
+                LogoPlate(size = 96.dp)
+                Spacer(Modifier.height(18.dp))
+            }
             Text(
-                "SamilliMed",
+                if (Brand.name.isNotBlank()) Brand.name else "SamilliMed",
                 style = TextStyle(
                     fontFamily = NotebookHand,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 44.sp,
-                    color = PlateInk,
+                    fontSize = if (Brand.name.length > 18) 40.sp else 54.sp,
+                    lineHeight = if (Brand.name.length > 18) 44.sp else 58.sp,
+                    color = Cream,
                     textAlign = TextAlign.Center,
                 ),
             )
-            Text(
-                "PHARMACY & CLINIC",
-                style = TextStyle(
-                    fontFamily = NotebookMono,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 11.sp,
-                    letterSpacing = 1.5.sp,
-                    color = PlateInk.copy(alpha = 0.75f),
-                    textAlign = TextAlign.Center,
-                ),
-            )
+            if (Brand.name.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "POWERED BY SAMILLIMED",
+                    style = TextStyle(
+                        fontFamily = NotebookMono,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 10.sp,
+                        letterSpacing = 1.5.sp,
+                        color = Cream.copy(alpha = 0.6f),
+                        textAlign = TextAlign.Center,
+                    ),
+                )
+            }
         }
 
         val pulse: Float = if (animationsOff(context)) {
@@ -226,7 +220,7 @@ private fun CoverFace(progress: Float, canTap: Boolean, onTap: () -> Unit) {
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 13.sp,
                 letterSpacing = 2.sp,
-                color = Gold,
+                color = Cream.copy(alpha = 0.85f),
             ),
         )
     }

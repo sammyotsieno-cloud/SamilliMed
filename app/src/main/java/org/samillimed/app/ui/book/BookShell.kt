@@ -31,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -94,6 +95,7 @@ fun BookShell(
     content: @Composable () -> Unit,
 ) {
     val c = SamilliTheme.colors
+    CompositionLocalProvider(LocalSignedInAs provides userEmail) {
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
@@ -153,6 +155,7 @@ fun BookShell(
             )
         }
     }
+    }
 }
 
 // ---- the spiral binding ---------------------------------------------------------------------
@@ -160,7 +163,7 @@ fun BookShell(
 @Composable
 private fun Spiral(modifier: Modifier = Modifier) {
     val dark = SamilliTheme.colors.isDark
-    val band = if (dark) Color(0xFF14291F) else Color(0xFF1F4A36)
+    val band = bookCloth()
     val metal = if (dark) Color(0xFFB9C4BD) else Color(0xFFD9DED8)
     val hole = if (dark) Color(0xFF0A120E) else Color(0xFF0F2A1E)
     Canvas(modifier.background(band)) {
@@ -199,7 +202,7 @@ private fun isHere(tab: Route, current: Route): Boolean =
 @Composable
 private fun TabButton(tab: Route, current: Route, shape: RoundedCornerShape, onJump: (Route) -> Unit, modifier: Modifier) {
     val here = isHere(tab, current)
-    val colour = roomColor(tab)
+    val colour = if (tab == Route.Home) SamilliTheme.colors.headerStart else roomColor(tab)
     val label = tab.tabLabel()
     Column(
         modifier

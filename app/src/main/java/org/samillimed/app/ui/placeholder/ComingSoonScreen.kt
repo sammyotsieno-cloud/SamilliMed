@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import org.samillimed.app.ui.common.ScreenHeader
 import androidx.compose.ui.unit.sp
 import org.samillimed.app.ui.theme.SamilliTheme
 
@@ -63,28 +64,7 @@ fun ComingSoonScreen(
     val c = SamilliTheme.colors
     val shape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
     Column(modifier.fillMaxSize().background(c.background)) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .shadow(10.dp, shape, clip = false)
-                .background(Brush.linearGradient(listOf(c.headerStart, c.headerEnd)), shape)
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(start = 12.dp, end = 20.dp, top = 8.dp, bottom = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(Color(0x17F3ECD8))
-                    .clickable(onClick = onBack),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(ArrowLeft, contentDescription = "Back", modifier = Modifier.size(22.dp), tint = c.onHeader)
-            }
-            Spacer(Modifier.width(12.dp))
-            Text(text = title, color = c.onHeader, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        }
+        ScreenHeader(title = title, onBack = onBack)
 
         Column(
             Modifier

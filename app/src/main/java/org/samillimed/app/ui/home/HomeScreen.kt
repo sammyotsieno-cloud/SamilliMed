@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -45,7 +46,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.samillimed.app.data.facility.Permission
 import org.samillimed.app.data.facility.Permissions
+import org.samillimed.app.data.branding.Brand
 import org.samillimed.app.ui.book.BookRooms
+import org.samillimed.app.ui.book.LocalSignedInAs
+import org.samillimed.app.ui.branding.LogoPlate
 import org.samillimed.app.ui.book.pageNumber
 import org.samillimed.app.ui.book.plainLine
 import org.samillimed.app.ui.book.roomFunctions
@@ -162,6 +166,14 @@ fun HomeScreen(
                     detail = Route.Settings.plainLine(),
                     page = "•",
                 ) { onOpenSettings() }
+                val who = LocalSignedInAs.current
+                if (who != null) {
+                    Spacer(Modifier.height(10.dp))
+                    MonoLabel("Signed in as $who")
+                }
+                if (Brand.isSet) {
+                    MonoLabel("Powered by SamilliMed", color = c.pencil.copy(alpha = 0.7f), size = 9.5f)
+                }
                 if (shortcuts.isNotEmpty()) {
                     Spacer(Modifier.height(6.dp))
                     MonoLabel("Quick ways in")
@@ -259,7 +271,7 @@ private fun ContentsLine(title: String, detail: String, page: String, onClick: (
 @Composable
 private fun Shortcut(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = SamilliTheme.colors
-    val accent = if (c.isDark) Color(0xFF8FD1A8) else Walkin.forest
+    val accent = c.hand
     val shape = RoundedCornerShape(14.dp)
     Box(
         modifier
@@ -284,7 +296,7 @@ private fun Shortcut(label: String, modifier: Modifier = Modifier, onClick: () -
 @Composable
 private fun FloorHeader(notificationCount: Int, onBellClick: () -> Unit, onSettingsClick: () -> Unit) {
     val c = SamilliTheme.colors
-    val accent = if (c.isDark) Color(0xFF8FD1A8) else Walkin.forest
+    val accent = c.hand
     val hello = remember {
         val h = LocalTime.now().hour
         when {
@@ -302,9 +314,15 @@ private fun FloorHeader(notificationCount: Int, onBellClick: () -> Unit, onSetti
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column {
-            HandText(hello, size = 36, color = accent)
-            MonoLabel(date)
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            if (Brand.logo != null || Brand.name.isNotBlank()) {
+                LogoPlate(size = 46.dp)
+                Spacer(Modifier.width(10.dp))
+            }
+            Column {
+                HandText(hello, size = 34, color = accent)
+                MonoLabel(if (Brand.name.isNotBlank()) Brand.name + "  ·  " + date else date)
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
