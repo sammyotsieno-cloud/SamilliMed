@@ -63,6 +63,7 @@ import org.samillimed.app.ui.settings.rememberAppSettings
 import org.samillimed.app.ui.book.BookCoverHost
 import org.samillimed.app.ui.book.BookShell
 import org.samillimed.app.ui.book.RoomPage
+import org.samillimed.app.ui.drugs.DrugIndexScreen
 import org.samillimed.app.ui.theme.SamilliMedTheme
 import java.time.LocalDate
 import org.samillimed.app.data.catalog.ServiceKind
@@ -530,6 +531,11 @@ class MainActivity : ComponentActivity() {
                                             )
                                         }
 
+
+                                        // DRUG INDEX: classes, groups and drug profiles
+                                        Route.DrugIndex -> {
+                                            DrugIndexScreen(onBack = { nav.back() })
+                                        }
 
                                         // NOT BUILT YET: Drug Index
                                         else -> {

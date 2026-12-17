@@ -66,7 +66,7 @@ fun Route.pageNumber(): Int = when (this) {
 /** One plain line saying what a screen is for. Shown on the room pages and nowhere else. */
 fun Route.plainLine(): String = when (this) {
     Route.Dispense -> "Sell medicines, services and lab tests"
-    Route.DrugIndex -> "Look up a medicine (coming soon)"
+    Route.DrugIndex -> "Classes, uses, doses and cautions at a glance"
     Route.Inventory -> "What is on the shelves, and what to reorder"
     Route.ReceiveStock -> "Book in a supplier delivery"
     Route.StockCheck -> "Count the shelves and compare"
