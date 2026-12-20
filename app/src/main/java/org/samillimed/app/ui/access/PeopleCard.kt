@@ -161,7 +161,7 @@ private fun createPerson(
                 when {
                     e.message?.contains("already in use", true) == true -> "That email already has an account."
                     e.message?.contains("badly formatted", true) == true -> "That email does not look right."
-                    else -> "Could not add this person. Check the connection and try again."
+                    else -> "Could not add this person: ${e.javaClass.simpleName} - ${e.message}"
                 },
             )
         }
