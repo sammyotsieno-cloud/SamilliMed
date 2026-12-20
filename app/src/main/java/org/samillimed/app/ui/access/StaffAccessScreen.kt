@@ -57,7 +57,7 @@ fun StaffAccessScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val changed = Permission.values().any { draft[it.key] != Permissions.staffAllowed(it) }
 
     Column(modifier.fillMaxSize().background(c.background)) {
-        ScreenHeader(title = "People & Access", subtitle = "Who works here and what they can do", onBack = onBack)
+        ScreenHeader(title = "Accounts & Access", subtitle = "Who can sign in and what they can do", onBack = onBack)
         if (!CurrentUser.isAdmin) {
             EmptyState(
                 icon = SamilliIcons.Bell,

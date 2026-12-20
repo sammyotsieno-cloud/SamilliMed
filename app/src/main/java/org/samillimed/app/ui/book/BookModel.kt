@@ -78,7 +78,7 @@ fun Route.plainLine(): String = when (this) {
     Route.Expenses -> "Rent, salaries, transport and more"
     Route.Reports -> "Sales, profit, top sellers and payments"
     Route.Export -> "Save sheets to the phone"
-    Route.StaffAccess -> "Choose what staff can see and do"
+    Route.StaffAccess -> "Add accounts and choose what staff can see and do"
     Route.Branding -> "Your name, logo and colours"
     Route.Alerts -> "Expired, low and expiring stock"
     Route.Settings -> "Appearance, font and text size"

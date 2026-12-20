@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.KeyboardOptions
@@ -48,6 +49,7 @@ fun PeopleCard(modifier: Modifier = Modifier) {
     var name by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val facilityId = FacilityScope.facilityId
@@ -71,9 +73,9 @@ fun PeopleCard(modifier: Modifier = Modifier) {
     }
 
     SamilliCard(modifier.fillMaxWidth()) {
-        Text("People", color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text("Accounts", color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Text(
-            "Everyone who works here, by name. Switch a person off when they leave.",
+            "Everyone who signs in here, shown by name. Switch an account off when someone leaves.",
             color = c.textSecondary, fontSize = 12.sp,
         )
         people.forEach { p ->
@@ -92,7 +94,7 @@ fun PeopleCard(modifier: Modifier = Modifier) {
             }
         }
         if (!adding) {
-            TextButton(onClick = { adding = true; message = null }) { Text("Add a person") }
+            TextButton(onClick = { adding = true; message = null }) { Text("Add an account") }
         } else {
             Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text("Full name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -102,7 +104,9 @@ fun PeopleCard(modifier: Modifier = Modifier) {
                 )
                 OutlinedTextField(
                     password, { password = it }, label = { Text("Starting password (6+ characters)") }, singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(),
+                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = { TextButton(onClick = { showPassword = !showPassword }) { Text(if (showPassword) "Hide" else "Show") } },
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Button(
@@ -161,7 +165,7 @@ private fun createPerson(
                 when {
                     e.message?.contains("already in use", true) == true -> "That email already has an account."
                     e.message?.contains("badly formatted", true) == true -> "That email does not look right."
-                    else -> "Could not add this person: ${e.javaClass.simpleName} - ${e.message}"
+                    else -> "Could not add this person. Check the connection and try again."
                 },
             )
         }

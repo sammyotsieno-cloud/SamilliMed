@@ -37,7 +37,7 @@ private fun friendlyMessage(error: Exception, fallback: String): String =
         FirebaseFirestoreException.Code.DEADLINE_EXCEEDED ->
             "There is no internet connection. The cash count reads today's bills, so it needs a connection. Try again when you are back online."
         FirebaseFirestoreException.Code.PERMISSION_DENIED ->
-            "You are not allowed to do this. Ask an administrator to switch on \"Count the till\" in Staff Access."
+            "You are not allowed to do this. Ask an administrator to switch on \"Count the till\" in Accounts & Access."
         else -> error.message ?: fallback
     }
 

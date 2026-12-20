@@ -48,7 +48,7 @@ private fun friendlyMessage(error: Exception, fallback: String): String =
         FirebaseFirestoreException.Code.DEADLINE_EXCEEDED ->
             "There is no internet connection. Try again when you are back online."
         FirebaseFirestoreException.Code.PERMISSION_DENIED ->
-            "You are not allowed to do this. An administrator can allow it in Staff Access."
+            "You are not allowed to do this. An administrator can allow it in Accounts & Access."
         FirebaseFirestoreException.Code.ABORTED -> "Something changed at the same moment. Please try again."
         else -> error.message ?: fallback
     }
