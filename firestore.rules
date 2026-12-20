@@ -28,6 +28,12 @@ service cloud.firestore {
                     && request.resource.data.facilityId == resource.data.facilityId;
     }
 
+    // The owner's list of facilities. A phone may look up one facility by its code, but cannot list them.
+    match /facilityCodes/{code} {
+      allow get: if true;
+      allow list, write: if isOwner();
+    }
+
     match /facilities/{fid} {
       allow read: if member(fid) || isOwner();
       allow write: if isOwner();

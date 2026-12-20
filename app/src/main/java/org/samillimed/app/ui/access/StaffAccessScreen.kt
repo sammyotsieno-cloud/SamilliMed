@@ -79,6 +79,7 @@ fun StaffAccessScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         fontSize = 12.sp,
                     )
                 }
+                FacilitiesCard()
                 PeopleCard()
                 AccessGroup("What staff can see", "Hidden in the app", Permission.values().filter { !it.action }, draft)
                 AccessGroup("What staff can do", "Blocked on the server", Permission.values().filter { it.action }, draft)
