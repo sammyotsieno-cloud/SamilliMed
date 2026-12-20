@@ -19,6 +19,10 @@ object CurrentUser {
         name = profile.name
     }
 
+    /** The person's own name; falls back to the part of their email before the @. */
+    fun displayName(email: String?): String =
+        name.trim().ifEmpty { email?.substringBefore('@').orEmpty().ifEmpty { "you" } }
+
     fun roleLabel(): String = when (role) {
         UserRole.OWNER -> "Owner"
         UserRole.ADMIN -> "Admin"

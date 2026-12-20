@@ -254,7 +254,7 @@ class MainActivity : ComponentActivity() {
                             homeData = homeData,
                             onNavigate = go,
                             onJump = jump,
-                            userEmail = "${auth.email} (${CurrentUser.roleLabel()})",
+                            userEmail = CurrentUser.displayName(auth.email),
                             onSignOut = {
                                 showSignOut = true
                             },

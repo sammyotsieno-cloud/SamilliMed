@@ -114,7 +114,7 @@ fun HomeScreen(
         else -> "Counter open · $bills bills today"
     }
     val officeStatus = when {
-        !canReports -> "Staff and settings"
+        !canReports -> "People and settings"
         canCosts && data.salesLoaded -> "KSh " + fmtNumber(data.today.profitCents / 100L) + " profit today"
         else -> "Reports and settings"
     }
