@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 PACKAGE="org.samillimed.app"
 REGION="africa-south1"
 FACILITY_ID="main"
-PROJECT=""
+PROJECT="${1:-}"   # optional: an existing project to continue on
 die() { echo; echo "STOPPED: $1"; echo "Project so far: ${PROJECT:-none yet}"; exit 1; }
 for t in gcloud jq curl openssl base64; do command -v "$t" >/dev/null 2>&1 || die "$t is not installed."; done
 
@@ -19,14 +19,22 @@ EMAIL=$(echo "$EMAIL" | tr '[:upper:]' '[:lower:]' | tr -d ' ')
 { [ -n "$NAME" ] && [ -n "$ADMIN_NAME" ] && [[ "$EMAIL" == *@*.* ]]; } || die "Name, administrator and a valid email are all required."
 SLUG=$(echo "$NAME" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]/-/g; s/--*/-/g; s/^-//; s/-$//' | cut -c1-14 | sed 's/-$//')
 [ -n "$SLUG" ] || SLUG="facility"
-PROJECT="sm-${SLUG}-$(openssl rand -hex 2)"
+[ -n "$PROJECT" ] || PROJECT="sm-${SLUG}-$(openssl rand -hex 2)"
 PASSWORD=$(openssl rand -base64 12 | tr -dc 'A-Za-z0-9' | cut -c1-10)
 echo "Project ID will be: $PROJECT"
 
 # Every call uses a fresh token and bills quota to the new project.
 api() {
-  local tok; tok=$(gcloud auth print-access-token) || die "gcloud is not signed in."
-  curl -sS -H "Authorization: Bearer $tok" -H "X-Goog-User-Project: $PROJECT" -H "Content-Type: application/json" "$@"
+  # New projects take a few minutes to apply the owner's permissions, so wait and retry on that one error.
+  local tok out n=0; tok=$(gcloud auth print-access-token) || die "gcloud is not signed in."
+  while :; do
+    out=$(curl -sS -H "Authorization: Bearer $tok" -H "X-Goog-User-Project: $PROJECT" -H "Content-Type: application/json" "$@")
+    if echo "$out" | grep -q 'PERMISSION_DENIED' && echo "$out" | grep -qi 'serviceusage\|required permission to use project' && [ $n -lt 24 ]; then
+      n=$((n+1)); [ $n -eq 1 ] && echo "  waiting for the new project's permissions to apply (up to 4 minutes)..." >&2
+      sleep 10; continue
+    fi
+    echo "$out"; return 0
+  done
 }
 fail_on_error() { # $1 = response, $2 = what we were doing
   if echo "$1" | jq -e '.error' >/dev/null 2>&1; then
@@ -45,7 +53,9 @@ wait_op() { # $1 = full operation URL; waits up to ~3 minutes, prints the final 
 }
 
 echo; echo "1/8  Creating the Google Cloud project..."
+if gcloud projects describe "$PROJECT" >/dev/null 2>&1; then echo "  (project already exists, continuing on it)"; else
 gcloud projects create "$PROJECT" --name="$NAME" --quiet || die "Could not create the project (project limit reached, or the name is taken)."
+fi
 # gcloud's quota project must exist before API calls bill to it.
 gcloud config set project "$PROJECT" --quiet >/dev/null 2>&1
 
