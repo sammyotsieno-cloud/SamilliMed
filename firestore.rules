@@ -20,6 +20,12 @@ service cloud.firestore {
       allow read: if signedIn() && (request.auth.uid == uid || isOwner()
                      || (me().role == 'admin' && me().facilityId == resource.data.facilityId));
       allow write: if isOwner();
+      // A facility administrator adds and switches on or off the people in their own facility.
+      allow create: if isAdmin(request.resource.data.facilityId)
+                    && request.resource.data.role == 'staff';
+      allow update: if isAdmin(resource.data.facilityId) && resource.data.role == 'staff'
+                    && request.resource.data.role == 'staff'
+                    && request.resource.data.facilityId == resource.data.facilityId;
     }
 
     match /facilities/{fid} {

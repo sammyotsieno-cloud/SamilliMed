@@ -57,7 +57,7 @@ fun StaffAccessScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val changed = Permission.values().any { draft[it.key] != Permissions.staffAllowed(it) }
 
     Column(modifier.fillMaxSize().background(c.background)) {
-        ScreenHeader(title = "Staff Access", subtitle = "What staff accounts can see and do", onBack = onBack)
+        ScreenHeader(title = "People & Access", subtitle = "Who works here and what they can do", onBack = onBack)
         if (!CurrentUser.isAdmin) {
             EmptyState(
                 icon = SamilliIcons.Bell,
@@ -79,6 +79,7 @@ fun StaffAccessScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         fontSize = 12.sp,
                     )
                 }
+                PeopleCard()
                 AccessGroup("What staff can see", "Hidden in the app", Permission.values().filter { !it.action }, draft)
                 AccessGroup("What staff can do", "Blocked on the server", Permission.values().filter { it.action }, draft)
                 error?.let { Text(it, color = c.urgent, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
