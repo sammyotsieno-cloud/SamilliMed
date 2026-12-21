@@ -113,7 +113,9 @@ jq -c '.indexes[]' firestore.indexes.json | while read -r IDX; do
 done
 
 echo; echo "7/8  Turning on email sign-in..."
-api -X POST "https://identitytoolkit.googleapis.com/v2/projects/$PROJECT/identityPlatform:initializeAuth" -d '{}' >/dev/null 2>&1
+R=$(api -X POST "https://identitytoolkit.googleapis.com/v2/projects/$PROJECT/identityPlatform:initializeAuth" -d '{}')
+echo "  initializeAuth said: $(echo "$R" | head -c 500)"
+sleep 8
 R=$(api -X PATCH "https://identitytoolkit.googleapis.com/admin/v2/projects/$PROJECT/config?updateMask=signIn.email,client.permissions" \
   -d '{"signIn":{"email":{"enabled":true,"passwordRequired":true}},"client":{"permissions":{"disabledUserSignup":false}}}')
 if echo "$R" | jq -e '.error' >/dev/null 2>&1; then
