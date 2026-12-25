@@ -4,6 +4,7 @@ kotlin = "2.4.21"
 composeBom = "2025.12.01"
 activityCompose = "1.12.2"
 googleServices = "4.5.0"
+playServicesAuth = "21.3.0"
 firebaseBom = "34.17.0"
 
 [plugins]
@@ -22,3 +23,4 @@ androidx-compose-material3 = { module = "androidx.compose.material3:material3" }
 firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebaseBom" }
 firebase-auth = { module = "com.google.firebase:firebase-auth" }
 firebase-firestore = { module = "com.google.firebase:firebase-firestore" }
+play-services-auth = { module = "com.google.android.gms:play-services-auth", version.ref = "playServicesAuth" }
