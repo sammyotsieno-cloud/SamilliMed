@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -23,11 +24,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -152,6 +155,8 @@ fun ReorderScreen(
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     var choices by remember { mutableStateOf(ReorderStore.load(context)) }
     var showAdd by remember { mutableStateOf(false) }
+    var searching by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
 
     fun update(next: ReorderChoices) {
         choices = next
@@ -190,13 +195,17 @@ fun ReorderScreen(
         qualifying.filter { (row, qualifies, id) ->
             (qualifies && id !in choices.removed) || (id in choices.added)
         }.map { (row, qualifies, _) -> ReorderRow(row.product, row.onHandBase, !qualifies, row.suggestedBase) }
-            .sortedWith(compareBy<ReorderRow> { if (it.onHandBase <= 0L) 0 else 1 }.thenBy { it.product.name.lowercase() })
+            .sortedBy { it.product.name.lowercase() }
     }
     // A removed product comes back by itself once it has been restocked and then runs low again.
     LaunchedEffect(qualifyingIds, ready) {
         if (ready && choices.removed.any { it !in qualifyingIds }) {
             update(ReorderChoices(choices.added, choices.removed.filter { it in qualifyingIds }.toSet(), choices.orders))
         }
+    }
+    val shownRows = remember(rows, query) {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) rows else rows.filter { it.product.name.lowercase().contains(q) || it.product.genericNames.lowercase().contains(q) }
     }
     val removedCount = remember(qualifyingIds, choices) { choices.removed.count { it in qualifyingIds } }
 
@@ -230,9 +239,10 @@ fun ReorderScreen(
     Column(modifier.fillMaxSize().background(c.background)) {
         ScreenHeader(
             title = "Reorder list",
-            subtitle = if (ready) "${rows.size} to order" else null,
+            subtitle = if (!ready) null else if (query.isNotBlank()) "${shownRows.size} of ${rows.size} shown" else "${rows.size} to order",
             onBack = onBack,
             actions = {
+                InvHeaderPill("Search", enabled = ready) { searching = !searching; if (!searching) query = "" }
                 InvHeaderPill("Add", enabled = ready) { showAdd = true }
                 InvHeaderPill("Share", enabled = rows.isNotEmpty()) { showShare = true }
             },
@@ -241,6 +251,11 @@ fun ReorderScreen(
             LoadingState()
         } else {
             Column(Modifier.fillMaxSize()) {
+                if (searching) {
+                    Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+                        FormTextField(query, { query = it }, label = "Search the list")
+                    }
+                }
                 Text(
                     text = "Products that have reached their reorder level, or are completely out of stock when they have no level set. " +
                         "Add any registered product, remove what you do not need, and choose the unit and quantity for each.",
@@ -248,7 +263,13 @@ fun ReorderScreen(
                     fontSize = 12.sp,
                     modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp),
                 )
-                if (rows.isEmpty()) {
+                if (rows.isNotEmpty() && shownRows.isEmpty()) {
+                    EmptyState(
+                        icon = SamilliIcons.Box,
+                        title = "No match",
+                        message = "Nothing on the list matches \"$query\".",
+                    )
+                } else if (rows.isEmpty()) {
                     EmptyState(
                         icon = SamilliIcons.Box,
                         title = "Nothing to order",
@@ -259,7 +280,7 @@ fun ReorderScreen(
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp + navBottom),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        items(rows, key = { it.product.id }) { row ->
+                        items(shownRows, key = { it.product.id }) { row ->
                             val (unit, qty) = effectiveOrder(row, choices)
                             ReorderCard(
                                 row = row,
@@ -308,8 +329,9 @@ fun ReorderScreen(
     if (showAdd) {
         AddProductDialog(
             products = catalog.products.filter { it.active && it.units.isNotEmpty() && rows.none { r -> r.product.id == it.id } },
-            onPick = { p ->
-                update(ReorderChoices(choices.added + p.id, choices.removed - p.id, choices.orders))
+            onPick = { picked ->
+                val ids = picked.map { it.id }.toSet()
+                update(ReorderChoices(choices.added + ids, choices.removed - ids, choices.orders))
                 showAdd = false
             },
             onDismiss = { showAdd = false },
@@ -318,33 +340,49 @@ fun ReorderScreen(
 }
 
 @Composable
-private fun AddProductDialog(products: List<Product>, onPick: (Product) -> Unit, onDismiss: () -> Unit) {
+private fun AddProductDialog(products: List<Product>, onPick: (List<Product>) -> Unit, onDismiss: () -> Unit) {
     val c = SamilliTheme.colors
     var query by remember { mutableStateOf("") }
+    val selected = remember { mutableStateListOf<String>() }
     val shown = remember(products, query) {
         val q = query.trim().lowercase()
-        products.filter { q.isEmpty() || it.name.lowercase().contains(q) || it.genericNames.lowercase().contains(q) }.take(40)
+        products.filter { q.isEmpty() || it.name.lowercase().contains(q) || it.genericNames.lowercase().contains(q) }
+            .sortedBy { it.name.lowercase() }.take(80)
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add a product", fontWeight = FontWeight.Bold) },
+        title = { Text("Add products", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 FormTextField(query, { query = it }, label = "Search registered products")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (selected.isEmpty()) "Tick the products to add" else "${selected.size} selected",
+                        color = c.textSecondary, fontSize = 12.sp, modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { shown.forEach { if (it.id !in selected) selected.add(it.id) } }) { Text("Select shown") }
+                    if (selected.isNotEmpty()) TextButton(onClick = { selected.clear() }) { Text("Clear") }
+                }
                 if (shown.isEmpty()) Text("No matching products.", color = c.textSecondary, fontSize = 13.sp)
                 Column(Modifier.height(280.dp).verticalScroll(rememberScrollState())) {
                     shown.forEach { p ->
-                        Text(
-                            text = p.name,
-                            color = c.textPrimary,
-                            fontSize = 14.sp,
-                            modifier = Modifier.fillMaxWidth().clickable { onPick(p) }.padding(vertical = 10.dp),
-                        )
+                        val on = p.id in selected
+                        Row(
+                            Modifier.fillMaxWidth().clickable { if (on) selected.remove(p.id) else selected.add(p.id) }.padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked = on, onCheckedChange = { if (on) selected.remove(p.id) else selected.add(p.id) })
+                            Text(p.name, color = c.textPrimary, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        }
                     }
                 }
             }
         },
-        confirmButton = {},
+        confirmButton = {
+            TextButton(enabled = selected.isNotEmpty(), onClick = { onPick(products.filter { it.id in selected }) }) {
+                Text(if (selected.isEmpty()) "Add" else "Add ${selected.size}", fontWeight = FontWeight.Bold)
+            }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } },
     )
 }
