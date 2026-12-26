@@ -1,7 +1,10 @@
 package org.samillimed.app.ui.inventory
 
+import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,29 +18,36 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.json.JSONArray
+import org.json.JSONObject
 import org.samillimed.app.data.catalog.Catalog
 import org.samillimed.app.data.catalog.Product
 import org.samillimed.app.data.catalog.ProductUnit
 import org.samillimed.app.data.catalog.genericNames
 import org.samillimed.app.data.catalog.isMedicine
 import org.samillimed.app.data.catalog.strengthText
+import org.samillimed.app.data.facility.FacilityScope
 import org.samillimed.app.data.inventory.InventoryReader
 import org.samillimed.app.data.inventory.StockBatch
 import org.samillimed.app.data.inventory.formatMixedUnits
@@ -45,6 +55,7 @@ import org.samillimed.app.data.inventory.isExpired
 import org.samillimed.app.data.inventory.suggestedReorderBase
 import org.samillimed.app.data.reports.ProductStat
 import org.samillimed.app.ui.common.EmptyState
+import org.samillimed.app.ui.common.FormTextField
 import org.samillimed.app.ui.common.LoadingState
 import org.samillimed.app.ui.common.ScreenHeader
 import org.samillimed.app.ui.home.SamilliCard
@@ -52,21 +63,74 @@ import org.samillimed.app.ui.icons.SamilliIcons
 import org.samillimed.app.ui.theme.SamilliTheme
 import java.time.LocalDate
 
+// ---- what the person chose, kept on this phone per facility -------------------------------------
+
+private class Order(val unit: String, val qty: Long)
+
+/**
+ * added: products the person put on the list by hand. removed: products that qualified by themselves
+ * but were taken off. orders: the unit and quantity chosen for each product.
+ */
+private class ReorderChoices(val added: Set<String>, val removed: Set<String>, val orders: Map<String, Order>)
+
+private object ReorderStore {
+    private fun prefs(context: Context) =
+        context.getSharedPreferences("reorder_list_${FacilityScope.facilityId}", Context.MODE_PRIVATE)
+
+    fun load(context: Context): ReorderChoices {
+        val raw = prefs(context).getString("choices", null) ?: return ReorderChoices(emptySet(), emptySet(), emptyMap())
+        return try {
+            val o = JSONObject(raw)
+            fun ids(key: String) = o.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: emptySet()
+            val orders = mutableMapOf<String, Order>()
+            o.optJSONObject("orders")?.let { oo ->
+                oo.keys().forEach { k -> oo.getJSONObject(k).let { orders[k] = Order(it.optString("unit"), it.optLong("qty")) } }
+            }
+            ReorderChoices(ids("added"), ids("removed"), orders)
+        } catch (e: Exception) {
+            ReorderChoices(emptySet(), emptySet(), emptyMap())
+        }
+    }
+
+    fun save(context: Context, c: ReorderChoices) {
+        val orders = JSONObject()
+        c.orders.forEach { (k, v) -> orders.put(k, JSONObject().put("unit", v.unit).put("qty", v.qty)) }
+        val o = JSONObject().put("added", JSONArray(c.added.toList())).put("removed", JSONArray(c.removed.toList())).put("orders", orders)
+        prefs(context).edit().putString("choices", o.toString()).apply()
+    }
+}
+
+// ---- the screen ---------------------------------------------------------------------------------
+
 private class ReorderRow(
     val product: Product,
     val onHandBase: Long,
-    val perDay: Double,
+    val byHand: Boolean,
     val suggestedBase: Long,
-    val orderUnit: ProductUnit,
-    val orderCount: Long,
-    val daysCover: Double?,
 )
 
+/** The unit and quantity that count for this row: what the person chose, or a sensible first guess. */
+private fun effectiveOrder(row: ReorderRow, choices: ReorderChoices): Pair<ProductUnit, Long> {
+    val p = row.product
+    val saved = choices.orders[p.id]
+    val unit = p.units.firstOrNull { it.name == saved?.unit } ?: (p.units.maxByOrNull { it.baseQty } ?: p.units.first())
+    if (saved != null && p.units.any { it.name == saved.unit }) return unit to saved.qty
+    val perPack = unit.baseQty.toLong().coerceAtLeast(1L)
+    val guess = if (row.suggestedBase > 0L) (row.suggestedBase + perPack - 1L) / perPack else 1L
+    return unit to guess.coerceAtLeast(1L)
+}
+
+/** "3 Box (1 Box = 100 Tablet)". The bracket shows how the unit relates to the smallest one. */
+private fun orderLine(p: Product, unit: ProductUnit, qty: Long): String {
+    val base = p.units.first()
+    val relation = if (unit.baseQty > 1) " (1 ${unit.name} = ${unit.baseQty} ${base.name})" else ""
+    return "$qty ${unit.name}$relation"
+}
+
 /**
- * What to order, worked out from how fast each product really sells.
- * Average daily sales come from the last month and the part of this month so far; the order tops
- * stock up to the chosen number of days of cover, and never below the reorder level. Quantities are
- * rounded up to the biggest pack the product has.
+ * What to order. A product is on the list when it has reached its reorder level, or, if it has no
+ * reorder level, when it is completely out of stock. The person can also add any registered product,
+ * remove any, and choose the unit and quantity to order for each one.
  */
 @Composable
 fun ReorderScreen(
@@ -81,8 +145,14 @@ fun ReorderScreen(
     val today = remember { LocalDate.now() }
     val thisMonth = remember { today.toString().take(7) }
     val lastMonth = remember { today.minusMonths(1).toString().take(7) }
-    var coverDays by rememberSaveable { mutableStateOf(14) }
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    var choices by remember { mutableStateOf(ReorderStore.load(context)) }
+    var showAdd by remember { mutableStateOf(false) }
+
+    fun update(next: ReorderChoices) {
+        choices = next
+        ReorderStore.save(context, next)
+    }
 
     val thisStats by produceState<List<ProductStat>?>(null, reader) {
         reader.monthStatsFlow(thisMonth).collect { value = it }
@@ -90,55 +160,48 @@ fun ReorderScreen(
     val lastStats by produceState<List<ProductStat>?>(null, reader) {
         reader.monthStatsFlow(lastMonth).collect { value = it }
     }
-
     val ready = batches != null && thisStats != null && lastStats != null && catalog.loaded
-    val rows = remember(catalog.products, batches, thisStats, lastStats, coverDays) {
-        if (!ready) {
-            emptyList()
-        } else {
+
+    // Everything that qualifies by itself, before anything was removed by hand.
+    val qualifying = remember(catalog.products, batches, thisStats, lastStats) {
+        if (!ready) emptyList() else {
             val prevHasData = lastStats.orEmpty().isNotEmpty()
             val daysObserved = today.dayOfMonth + if (prevHasData) today.minusMonths(1).lengthOfMonth() else 0
-            val sold = (thisStats.orEmpty() + lastStats.orEmpty())
-                .groupBy { it.productId }
-                .mapValues { (_, stats) -> stats.sumOf { it.unitsSoldBase } }
-            val sellable = batches.orEmpty()
-                .filter { !isExpired(it.expiryDateMillis, today) }
-                .groupBy { it.productId }
-                .mapValues { (_, list) -> list.sumOf { it.remainingQuantity } }
-
-            catalog.products.filter { it.active && it.units.isNotEmpty() }.mapNotNull { p ->
-                val soldBase = sold[p.id] ?: 0L
+            val sold = (thisStats.orEmpty() + lastStats.orEmpty()).groupBy { it.productId }
+                .mapValues { (_, s) -> s.sumOf { it.unitsSoldBase } }
+            val sellable = batches.orEmpty().filter { !isExpired(it.expiryDateMillis, today) }
+                .groupBy { it.productId }.mapValues { (_, l) -> l.sumOf { it.remainingQuantity } }
+            catalog.products.filter { it.active && it.units.isNotEmpty() }.map { p ->
                 val onHand = sellable[p.id] ?: 0L
-                val suggested = suggestedReorderBase(soldBase, daysObserved, onHand, coverDays, p.reorderLevel.toLong())
-                if (suggested <= 0L) return@mapNotNull null
-                val orderUnit = p.units.maxByOrNull { it.baseQty } ?: p.units.first()
-                val perPack = orderUnit.baseQty.toLong().coerceAtLeast(1L)
-                val packs = (suggested + perPack - 1L) / perPack
-                val perDay = if (daysObserved > 0) soldBase.toDouble() / daysObserved else 0.0
-                ReorderRow(
-                    product = p,
-                    onHandBase = onHand,
-                    perDay = perDay,
-                    suggestedBase = suggested,
-                    orderUnit = orderUnit,
-                    orderCount = packs,
-                    daysCover = if (perDay > 0.0) onHand / perDay else null,
-                )
-            }.sortedWith(
-                compareBy<ReorderRow> { if (it.onHandBase <= 0L) 0 else 1 }
-                    .thenBy { it.daysCover ?: Double.MAX_VALUE }
-                    .thenBy { it.product.name.lowercase() },
-            )
-        }
-    }
-
-    fun share() {
-        val text = buildString {
-            append("Order list - SamilliMed, ${today}\n")
-            rows.forEach { r ->
-                append("• ${r.product.name}: ${r.orderCount} ${r.orderUnit.name}\n")
+                val level = p.reorderLevel.toLong()
+                val qualifies = if (level > 0L) onHand <= level else onHand <= 0L
+                val suggested = suggestedReorderBase(sold[p.id] ?: 0L, daysObserved, onHand, 14, level)
+                Triple(ReorderRow(p, onHand, false, suggested), qualifies, p.id)
             }
         }
+    }
+    val qualifyingIds = remember(qualifying) { qualifying.filter { it.second }.map { it.third }.toSet() }
+
+    val rows = remember(qualifying, choices) {
+        qualifying.filter { (row, qualifies, id) ->
+            (qualifies && id !in choices.removed) || (id in choices.added)
+        }.map { (row, qualifies, _) -> ReorderRow(row.product, row.onHandBase, !qualifies, row.suggestedBase) }
+            .sortedWith(compareBy<ReorderRow> { if (it.onHandBase <= 0L) 0 else 1 }.thenBy { it.product.name.lowercase() })
+    }
+    // A removed product comes back by itself once it has been restocked and then runs low again.
+    LaunchedEffect(qualifyingIds, ready) {
+        if (ready && choices.removed.any { it !in qualifyingIds }) {
+            update(ReorderChoices(choices.added, choices.removed.filter { it in qualifyingIds }.toSet(), choices.orders))
+        }
+    }
+    val removedCount = remember(qualifyingIds, choices) { choices.removed.count { it in qualifyingIds } }
+
+    fun share() {
+        val lines = rows.mapNotNull { r ->
+            val (unit, qty) = effectiveOrder(r, choices)
+            if (qty <= 0L) null else "• ${r.product.name}: ${orderLine(r.product, unit, qty)}"
+        }
+        val text = "Order list - SamilliMed, $today\n" + lines.joinToString("\n")
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_SUBJECT, "Order list")
@@ -152,103 +215,167 @@ fun ReorderScreen(
             title = "Reorder list",
             subtitle = if (ready) "${rows.size} to order" else null,
             onBack = onBack,
-            actions = { InvHeaderPill("Share", enabled = rows.isNotEmpty()) { share() } },
+            actions = {
+                InvHeaderPill("Add", enabled = ready) { showAdd = true }
+                InvHeaderPill("Share", enabled = rows.isNotEmpty()) { share() }
+            },
         )
-
         if (!ready) {
             LoadingState()
         } else {
             Column(Modifier.fillMaxSize()) {
-                Spacer(Modifier.height(14.dp))
                 Text(
-                    text = "Stock to cover",
+                    text = "Products that have reached their reorder level, or are completely out of stock when they have no level set. " +
+                        "Add any registered product, remove what you do not need, and choose the unit and quantity for each.",
                     color = c.textSecondary,
                     fontSize = 12.sp,
-                    modifier = Modifier.padding(horizontal = 20.dp),
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp),
                 )
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    listOf(7, 14, 30).forEach { d ->
-                        InvChip("$d days", coverDays == d) { coverDays = d }
-                    }
-                }
-                Text(
-                    text = "Based on what each product actually sold in the last month or so. " +
-                        "Products with no sales yet are suggested only when below their reorder level.",
-                    color = c.textSecondary,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp),
-                )
-
                 if (rows.isEmpty()) {
                     EmptyState(
                         icon = SamilliIcons.Box,
                         title = "Nothing to order",
-                        message = "Stock covers the next $coverDays days for everything with sales history.",
+                        message = "No product has reached its reorder level or run out. Tap Add to put a product on the list.",
                     )
                 } else {
                     LazyColumn(
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp + navBottom),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        items(rows, key = { it.product.id }) { row -> ReorderCard(row) }
+                        items(rows, key = { it.product.id }) { row ->
+                            val (unit, qty) = effectiveOrder(row, choices)
+                            ReorderCard(
+                                row = row,
+                                unit = unit,
+                                qty = qty,
+                                onUnit = { u ->
+                                    update(ReorderChoices(choices.added, choices.removed, choices.orders + (row.product.id to Order(u.name, qty))))
+                                },
+                                onQty = { q ->
+                                    update(ReorderChoices(choices.added, choices.removed, choices.orders + (row.product.id to Order(unit.name, q))))
+                                },
+                                onRemove = {
+                                    val id = row.product.id
+                                    update(ReorderChoices(choices.added - id, if (id in qualifyingIds) choices.removed + id else choices.removed, choices.orders - id))
+                                },
+                            )
+                        }
+                        if (removedCount > 0) {
+                            item {
+                                TextButton(onClick = { update(ReorderChoices(choices.added, choices.removed - qualifyingIds, choices.orders)) }) {
+                                    Text("Show $removedCount removed")
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
     }
+
+    if (showAdd) {
+        AddProductDialog(
+            products = catalog.products.filter { it.active && it.units.isNotEmpty() && rows.none { r -> r.product.id == it.id } },
+            onPick = { p ->
+                update(ReorderChoices(choices.added + p.id, choices.removed - p.id, choices.orders))
+                showAdd = false
+            },
+            onDismiss = { showAdd = false },
+        )
+    }
 }
 
 @Composable
-private fun ReorderCard(row: ReorderRow) {
+private fun AddProductDialog(products: List<Product>, onPick: (Product) -> Unit, onDismiss: () -> Unit) {
+    val c = SamilliTheme.colors
+    var query by remember { mutableStateOf("") }
+    val shown = remember(products, query) {
+        val q = query.trim().lowercase()
+        products.filter { q.isEmpty() || it.name.lowercase().contains(q) || it.genericNames.lowercase().contains(q) }.take(40)
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add a product", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FormTextField(query, { query = it }, label = "Search registered products")
+                if (shown.isEmpty()) Text("No matching products.", color = c.textSecondary, fontSize = 13.sp)
+                Column(Modifier.height(280.dp).verticalScroll(rememberScrollState())) {
+                    shown.forEach { p ->
+                        Text(
+                            text = p.name,
+                            color = c.textPrimary,
+                            fontSize = 14.sp,
+                            modifier = Modifier.fillMaxWidth().clickable { onPick(p) }.padding(vertical = 10.dp),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}
+
+@Composable
+private fun ReorderCard(
+    row: ReorderRow,
+    unit: ProductUnit,
+    qty: Long,
+    onUnit: (ProductUnit) -> Unit,
+    onQty: (Long) -> Unit,
+    onRemove: () -> Unit,
+) {
     val c = SamilliTheme.colors
     val p = row.product
-    val baseName = p.units.firstOrNull()?.name.orEmpty()
+    var text by remember(p.id) { mutableStateOf(qty.toString()) }
     SamilliCard(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
                 Text(p.name, color = c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 val detail = if (p.isMedicine) {
                     listOf(p.genericNames, p.strengthText, p.dosageForm).filter { it.isNotBlank() }.joinToString(" · ")
-                } else {
-                    p.type
-                }
-                if (detail.isNotBlank()) {
-                    Text(detail, color = c.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 1.dp))
-                }
+                } else p.type
+                if (detail.isNotBlank()) Text(detail, color = c.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 1.dp))
             }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = "Order ${row.orderCount} ${row.orderUnit.name}",
-                    color = c.accentText,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
+            TextButton(onClick = onRemove) { Text("Remove") }
+        }
+        val level = p.reorderLevel.toLong()
+        val why = when {
+            row.onHandBase <= 0L -> "Out of stock" + if (level > 0L) " · reorder level ${formatMixedUnits(level, p.units)}" else ""
+            level > 0L && row.onHandBase <= level -> "${formatMixedUnits(row.onHandBase, p.units)} left · reorder level ${formatMixedUnits(level, p.units)}"
+            else -> "${formatMixedUnits(row.onHandBase, p.units)} left · added by you"
+        }
+        Text(why, color = if (row.onHandBase <= 0L) c.urgent else c.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+
+        Text("Order in", color = c.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            p.units.forEach { u -> InvChip(u.name, u.name == unit.name) { onUnit(u) } }
+        }
+        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.width(110.dp)) {
+                FormTextField(
+                    value = text,
+                    onValueChange = { v ->
+                        val digits = v.filter { it.isDigit() }.take(7)
+                        text = digits
+                        onQty(digits.toLongOrNull() ?: 0L)
+                    },
+                    label = "Quantity",
+                    keyboardType = KeyboardType.Number,
                 )
-                if (row.orderUnit.baseQty > 1) {
-                    Text(
-                        text = "= ${formatMixedUnits(row.orderCount * row.orderUnit.baseQty, p.units)}",
-                        color = c.textSecondary,
-                        fontSize = 11.sp,
-                    )
-                }
             }
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = if (qty > 0L) orderLine(p, unit, qty) else "Enter a quantity",
+                color = c.accentText,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
         }
-        Text(
-            text = "On hand ${formatMixedUnits(row.onHandBase, p.units)}",
-            color = if (row.onHandBase <= 0L) c.urgent else c.textPrimary,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(top = 8.dp),
-        )
-        val speed = if (row.perDay > 0.0) {
-            "Sells about ${String.format("%.1f", row.perDay)} $baseName a day" +
-                (row.daysCover?.let { "  ·  lasts about ${it.toInt()} days" } ?: "")
-        } else {
-            "No recent sales: below its reorder level"
-        }
-        Text(text = speed, color = c.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
     }
 }
