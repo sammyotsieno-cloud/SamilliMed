@@ -29,6 +29,10 @@ object FacilityProvisioner {
 
     // ---------- small HTTP helper ----------
 
+    /** Calls about a facility's project are billed to that project (as the Cloud Shell script did), not to the owner's. */
+    @Volatile private var quotaProject: String? = null
+
+
     private fun http(token: String, method: String, url: String, body: String? = null): JSONObject {
         var tries = 0
         while (true) {
@@ -38,6 +42,10 @@ object FacilityProvisioner {
                 c.readTimeout = 60_000
                 c.setRequestProperty("Authorization", "Bearer $token")
                 c.setRequestProperty("Content-Type", "application/json")
+                val q = quotaProject
+                if (q != null && !url.contains("cloudresourcemanager.googleapis.com") && !url.contains("serviceusage.googleapis.com")) {
+                    c.setRequestProperty("X-Goog-User-Project", q)
+                }
                 if (method == "PATCH") {
                     c.requestMethod = "POST"
                     c.setRequestProperty("X-HTTP-Method-Override", "PATCH")
@@ -99,6 +107,7 @@ object FacilityProvisioner {
         if (saved != null) return saved // never start a second project on top of an unfinished one
 
         val projectId = "sm-${slug(name)}-${rand(4, "0123456789abcdef")}"
+        quotaProject = projectId
         val display = name.filter { it.isLetterOrDigit() || it in " -'\"!" }.take(30).ifBlank { "Facility" }
 
         progress("Creating the project…")
@@ -162,6 +171,7 @@ object FacilityProvisioner {
 
     /** Also used by "Update rules on all facilities". */
     fun publishRules(context: Context, token: String, projectId: String) {
+        quotaProject = projectId
         val rules = context.assets.open("facility_rules.txt").bufferedReader().use { it.readText() }
         val rs = http(token, "POST", "https://firebaserules.googleapis.com/v1/projects/$projectId/rulesets",
             JSONObject().put("source", JSONObject().put("files", JSONArray().put(
@@ -178,6 +188,7 @@ object FacilityProvisioner {
     }
 
     fun publishIndexes(context: Context, token: String, projectId: String) {
+        quotaProject = projectId
         val idx = JSONObject(context.assets.open("facility_indexes.json").bufferedReader().use { it.readText() }).optJSONArray("indexes") ?: return
         for (i in 0 until idx.length()) {
             val o = idx.getJSONObject(i)
@@ -191,6 +202,7 @@ object FacilityProvisioner {
     // ---------- the owner's one manual tap ----------
 
     fun authReady(token: String, projectId: String): Boolean = try {
+        quotaProject = projectId
         http(token, "GET", "https://identitytoolkit.googleapis.com/admin/v2/projects/$projectId/config"); true
     } catch (e: ProvisionException) { false }
 
@@ -199,6 +211,7 @@ object FacilityProvisioner {
     // ---------- second half: sign-in settings, administrators, records, directory ----------
 
     fun finish(context: Context, token: String, p: Provisional, progress: (String) -> Unit): List<NewAdmin> {
+        quotaProject = p.projectId
         progress("Switching on email sign-in…")
         http(token, "PATCH", "https://identitytoolkit.googleapis.com/admin/v2/projects/${p.projectId}/config?updateMask=signIn.email,client.permissions",
             JSONObject()
