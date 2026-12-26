@@ -27,7 +27,15 @@ class Letterhead(val name: String, val contact: String, val logo: Bitmap?, val c
 fun currentLetterhead(context: Context): Letterhead {
     ReceiptSettings.load(context)
     val name = Brand.name.ifBlank { ReceiptSettings.businessName }
-    val contact = listOf(ReceiptSettings.address, ReceiptSettings.phone).filter { it.isNotBlank() }.joinToString("  ·  ")
+    val po = Brand.poBox.trim().let {
+        if (it.isBlank()) "" else if (it.contains("box", ignoreCase = true)) it else "P.O. Box $it"
+    }
+    val street = Brand.street.trim().ifBlank { ReceiptSettings.address.trim() }
+    val phone = Brand.phone.trim().ifBlank { ReceiptSettings.phone.trim() }
+    val email = Brand.email.trim()
+    val addressLine = listOf(po, street).filter { it.isNotBlank() }.joinToString("  ·  ")
+    val contactLine = listOf(email, phone).filter { it.isNotBlank() }.joinToString("  ·  ")
+    val contact = listOf(addressLine, contactLine).filter { it.isNotBlank() }.joinToString("\n")
     val color = runCatching { Color.parseColor(Brand.primaryHex) }.getOrDefault(0xFF1F2A24.toInt())
     return Letterhead(name, contact, Brand.logo?.asAndroidBitmap(), color)
 }
@@ -106,7 +114,8 @@ object ReorderPdf {
         val content = W - 2 * M
         // Header heights: the first page carries the full letterhead.
         val logoH = if (head.logo != null) 56f else 0f
-        val firstTop = M + maxOf(logoH, 44f) + 52f
+        val contactLines = if (head.contact.isBlank()) 0 else head.contact.lines().size
+        val firstTop = M + maxOf(logoH, 44f + contactLines * 11f) + 52f
         val laterTop = M + 40f
 
         var chosen = 3
@@ -165,11 +174,12 @@ object ReorderPdf {
         val nameWidth = (W - M - textX - 150f).toInt()
         val name = head.name.ifBlank { "Reorder list" }
         val nl = layout(name, paint(18f, true, head.color), nameWidth)
-        val blockH = nl.height + if (head.contact.isNotBlank()) 16f else 0f
-        val y0 = top + (maxOf(if (logo != null) 56f else 44f, blockH) - blockH) / 2f
+        val cl = if (head.contact.isNotBlank()) layout(head.contact, paint(9f, false, grey), nameWidth) else null
+        val blockH = nl.height + (cl?.let { it.height + 3f } ?: 0f)
+        val headH = maxOf(if (logo != null) 56f else 44f, blockH)
+        val y0 = top + (headH - blockH) / 2f
         canvas.save(); canvas.translate(textX, y0); nl.draw(canvas); canvas.restore()
-        if (head.contact.isNotBlank()) {
-            val cl = layout(head.contact, paint(9f, false, grey), nameWidth)
+        if (cl != null) {
             canvas.save(); canvas.translate(textX, y0 + nl.height + 3f); cl.draw(canvas); canvas.restore()
         }
         // Right side: what this page is and when.
@@ -178,7 +188,7 @@ object ReorderPdf {
         canvas.drawText(title, W - M - rp.measureText(title), top + 16f, rp)
         val dp = paint(10f, false, grey)
         canvas.drawText(dateText, W - M - dp.measureText(dateText), top + 32f, dp)
-        val ruleY = top + maxOf(if (logo != null) 56f else 44f, blockH) + 12f
+        val ruleY = top + headH + 12f
         val rule = Paint().apply { color = head.color; strokeWidth = 1.6f }
         canvas.drawLine(M, ruleY, W - M, ruleY, rule)
     }

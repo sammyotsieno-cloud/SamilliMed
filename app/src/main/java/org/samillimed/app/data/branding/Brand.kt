@@ -22,7 +22,16 @@ import org.samillimed.app.data.facility.FacilityScope
 import java.io.ByteArrayOutputStream
 
 /** What an administrator sets for the facility. Colours are written like #0D4F37. */
-class BrandDoc(val displayName: String, val logoBase64: String, val primaryHex: String, val accentHex: String)
+class BrandDoc(
+    val displayName: String,
+    val logoBase64: String,
+    val primaryHex: String,
+    val accentHex: String,
+    val poBox: String = "",
+    val street: String = "",
+    val email: String = "",
+    val phone: String = "",
+)
 
 fun decodeLogo(base64: String): ImageBitmap? {
     if (base64.isBlank()) return null
@@ -39,6 +48,10 @@ object Brand {
     var name by mutableStateOf("")
     var primaryHex by mutableStateOf("")
     var accentHex by mutableStateOf("")
+    var poBox by mutableStateOf("")
+    var street by mutableStateOf("")
+    var email by mutableStateOf("")
+    var phone by mutableStateOf("")
     var logo by mutableStateOf<ImageBitmap?>(null)
     var logoBase64: String = ""
         private set
@@ -50,6 +63,10 @@ object Brand {
         name = p.getString("name", "").orEmpty()
         primaryHex = p.getString("primary", "").orEmpty()
         accentHex = p.getString("accent", "").orEmpty()
+        poBox = p.getString("poBox", "").orEmpty()
+        street = p.getString("street", "").orEmpty()
+        email = p.getString("email", "").orEmpty()
+        phone = p.getString("phone", "").orEmpty()
         logoBase64 = p.getString("logo", "").orEmpty()
         logo = decodeLogo(logoBase64)
     }
@@ -58,6 +75,10 @@ object Brand {
         name = doc.displayName
         primaryHex = doc.primaryHex
         accentHex = doc.accentHex
+        poBox = doc.poBox
+        street = doc.street
+        email = doc.email
+        phone = doc.phone
         if (doc.logoBase64 != logoBase64) {
             logoBase64 = doc.logoBase64
             logo = decodeLogo(logoBase64)
@@ -66,6 +87,10 @@ object Brand {
             .putString("name", name)
             .putString("primary", primaryHex)
             .putString("accent", accentHex)
+            .putString("poBox", poBox)
+            .putString("street", street)
+            .putString("email", email)
+            .putString("phone", phone)
             .putString("logo", logoBase64)
             .apply()
     }
@@ -87,6 +112,10 @@ class BrandRepository {
                     logoBase64 = snap.getString("logoBase64").orEmpty(),
                     primaryHex = snap.getString("primaryHex").orEmpty(),
                     accentHex = snap.getString("accentHex").orEmpty(),
+                    poBox = snap.getString("poBox").orEmpty(),
+                    street = snap.getString("street").orEmpty(),
+                    email = snap.getString("email").orEmpty(),
+                    phone = snap.getString("phone").orEmpty(),
                 ),
             )
         }
@@ -101,6 +130,10 @@ class BrandRepository {
                 "logoBase64" to doc.logoBase64,
                 "primaryHex" to doc.primaryHex,
                 "accentHex" to doc.accentHex,
+                "poBox" to doc.poBox,
+                "street" to doc.street,
+                "email" to doc.email,
+                "phone" to doc.phone,
                 "updatedAtMillis" to System.currentTimeMillis(),
                 "updatedBy" to FacilityScope.auth().currentUser?.email.orEmpty(),
             ),

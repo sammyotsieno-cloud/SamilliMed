@@ -70,6 +70,10 @@ fun BrandingScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     var primary by rememberSaveable { mutableStateOf(Brand.primaryHex.ifBlank { BrandPresets.first().primary }) }
     var accent by rememberSaveable { mutableStateOf(Brand.accentHex.ifBlank { BrandPresets.first().accent }) }
     var logoText by remember { mutableStateOf(Brand.logoBase64) }
+    var poBox by rememberSaveable { mutableStateOf(Brand.poBox) }
+    var street by rememberSaveable { mutableStateOf(Brand.street) }
+    var email by rememberSaveable { mutableStateOf(Brand.email) }
+    var phone by rememberSaveable { mutableStateOf(Brand.phone) }
     val logoImage = remember(logoText) { decodeLogo(logoText) }
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
@@ -105,6 +109,10 @@ fun BrandingScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         logoBase64 = logoText,
                         primaryHex = if (allBlank) "" else p?.toHex().orEmpty(),
                         accentHex = if (allBlank) "" else a?.toHex().orEmpty(),
+                        poBox = poBox.trim(),
+                        street = street.trim(),
+                        email = email.trim(),
+                        phone = phone.trim(),
                     ),
                     onSuccess = {
                         saving = false
@@ -172,6 +180,38 @@ fun BrandingScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     capitalization = KeyboardCapitalization.Words,
                     supporting = "Shown at the top of the app and on receipts.",
                 )
+
+                SamilliCard(Modifier.fillMaxWidth()) {
+                    Text("Address and contact", color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Printed under the facility name on order lists. This is the facility's own contact, not the administrator's.",
+                        color = c.textSecondary,
+                        fontSize = 12.sp,
+                    )
+                    FormTextField(
+                        value = poBox,
+                        onValueChange = { poBox = it },
+                        label = "P.O. Box (like 1234-00100 Nairobi)",
+                    )
+                    FormTextField(
+                        value = street,
+                        onValueChange = { street = it },
+                        label = "Landmark or street",
+                        capitalization = KeyboardCapitalization.Words,
+                    )
+                    FormTextField(
+                        value = phone,
+                        onValueChange = { phone = it },
+                        label = "Phone number",
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone,
+                    )
+                    FormTextField(
+                        value = email,
+                        onValueChange = { email = it },
+                        label = "Facility email",
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Email,
+                    )
+                }
 
                 SamilliCard(Modifier.fillMaxWidth()) {
                     Text("Logo", color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)

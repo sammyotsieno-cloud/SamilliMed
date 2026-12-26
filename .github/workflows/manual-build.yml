@@ -1,6 +1,11 @@
-name: Manual Android Build
+name: Android Build
 
 on:
+  push:
+    branches: [notebook-ui, main]
+    paths-ignore:
+      - "tools/**"
+      - "**.md"
   workflow_dispatch:
 
 concurrency:
