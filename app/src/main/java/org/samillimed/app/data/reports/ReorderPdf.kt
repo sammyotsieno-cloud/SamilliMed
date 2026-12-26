@@ -24,6 +24,16 @@ class OrderItem(val name: String, val order: String)
 /** The facility's name and logo for the top of a printed page. */
 class Letterhead(val name: String, val contact: String, val logo: Bitmap?, val color: Int)
 
+/** Light brand colours print faintly, so they are darkened until the text stays clearly readable on white. */
+private fun readable(color: Int): Int {
+    var c = color
+    repeat(6) {
+        val lum = (0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c)) / 255.0
+        if (lum > 0.38) c = Color.rgb((Color.red(c) * 0.8).toInt(), (Color.green(c) * 0.8).toInt(), (Color.blue(c) * 0.8).toInt())
+    }
+    return c
+}
+
 fun currentLetterhead(context: Context): Letterhead {
     ReceiptSettings.load(context)
     val name = Brand.name.ifBlank { ReceiptSettings.businessName }
@@ -37,7 +47,7 @@ fun currentLetterhead(context: Context): Letterhead {
     val contactLine = listOf(email, phone).filter { it.isNotBlank() }.joinToString("  ·  ")
     val contact = listOf(addressLine, contactLine).filter { it.isNotBlank() }.joinToString("\n")
     val color = runCatching { Color.parseColor(Brand.primaryHex) }.getOrDefault(0xFF1F2A24.toInt())
-    return Letterhead(name, contact, Brand.logo?.asAndroidBitmap(), color)
+    return Letterhead(name, contact, Brand.logo?.asAndroidBitmap(), readable(color))
 }
 
 /** Text version: the same heading as the PDF, one item per line. */
@@ -60,8 +70,11 @@ object ReorderPdf {
     private const val GAP = 18f
     private const val FOOTER = 26f
 
-    private val ink = 0xFF1F2A24.toInt()
-    private val grey = 0xFF6B746F.toInt()
+    private val ink = 0xFF111111.toInt()
+    private val grey = 0xFF2F3632.toInt()
+    private val hairline = 0xFFC9CEC9.toInt()
+    private const val BOX = 8.5f
+    private const val INDENT = 15f
 
     private fun paint(size: Float, bold: Boolean, color: Int) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = size
@@ -76,12 +89,12 @@ object ReorderPdf {
     private class Placed(val item: OrderItem, val nameLayout: StaticLayout, val orderLayout: StaticLayout, val height: Float)
 
     private fun place(items: List<OrderItem>, colWidth: Int): List<Placed> {
-        val np = paint(10f, true, ink)
-        val op = paint(9f, false, grey)
+        val np = paint(10.5f, true, ink)
+        val op = paint(10f, false, grey)
         return items.map {
             val n = layout(it.name, np, colWidth)
             val o = layout(it.order, op, colWidth)
-            Placed(it, n, o, n.height + 2f + o.height + 9f)
+            Placed(it, n, o, n.height + 2f + o.height + 12f)
         }
     }
 
@@ -115,15 +128,15 @@ object ReorderPdf {
         // Header heights: the first page carries the full letterhead.
         val logoH = if (head.logo != null) 56f else 0f
         val contactLines = if (head.contact.isBlank()) 0 else head.contact.lines().size
-        val firstTop = M + maxOf(logoH, 44f + contactLines * 11f) + 52f
+        val firstTop = M + maxOf(logoH, 44f + contactLines * 11f) + 74f
         val laterTop = M + 40f
 
         var chosen = 3
         var colWidth = ((content - GAP * 2) / 3).toInt()
-        var pages = flow(place(items, colWidth), 3, firstTop, laterTop)
+        var pages = flow(place(items, colWidth - INDENT.toInt()), 3, firstTop, laterTop)
         for (cols in 1..3) {
             val w = ((content - GAP * (cols - 1)) / cols).toInt()
-            val trial = flow(place(items, w), cols, firstTop, laterTop)
+            val trial = flow(place(items, w - INDENT.toInt()), cols, firstTop, laterTop)
             if (trial.size == 1) { chosen = cols; colWidth = w; pages = trial; break }
             if (cols == 3) { chosen = 3; colWidth = w; pages = trial }
         }
@@ -132,13 +145,17 @@ object ReorderPdf {
         pages.forEachIndexed { index, columns ->
             val page = doc.startPage(PdfDocument.PageInfo.Builder(W, H, index + 1).create())
             val canvas = page.canvas
-            if (index == 0) drawLetterhead(canvas, head, dateText, content) else drawCompactHeader(canvas, head, dateText, content)
+            if (index == 0) drawLetterhead(canvas, head, dateText, content, items.size) else drawCompactHeader(canvas, head, dateText, content)
             var x = M
             columns.forEach { col ->
                 var y = if (index == 0) firstTop else laterTop
                 col.forEach { p ->
-                    canvas.save(); canvas.translate(x, y); p.nameLayout.draw(canvas); canvas.restore()
-                    canvas.save(); canvas.translate(x, y + p.nameLayout.height + 2f); p.orderLayout.draw(canvas); canvas.restore()
+                    val box = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; style = Paint.Style.STROKE; strokeWidth = 0.9f }
+                    canvas.drawRect(x, y + 2f, x + BOX, y + 2f + BOX, box)
+                    canvas.save(); canvas.translate(x + INDENT, y); p.nameLayout.draw(canvas); canvas.restore()
+                    canvas.save(); canvas.translate(x + INDENT, y + p.nameLayout.height + 2f); p.orderLayout.draw(canvas); canvas.restore()
+                    val hl = Paint().apply { color = hairline; strokeWidth = 0.6f }
+                    canvas.drawLine(x, y + p.height - 5f, x + colWidth, y + p.height - 5f, hl)
                     y += p.height
                 }
                 x += colWidth + GAP
@@ -147,9 +164,12 @@ object ReorderPdf {
                     if (col !== columns.last()) canvas.drawLine(x - GAP / 2, if (index == 0) firstTop else laterTop, x - GAP / 2, H - M - FOOTER, lp)
                 }
             }
-            val fp = paint(8f, false, grey)
+            val fl = Paint().apply { color = ink; strokeWidth = 0.6f }
+            canvas.drawLine(M, H - M - 8f, W - M, H - M - 8f, fl)
+            val fp = paint(9f, false, grey)
             val footer = "Page ${index + 1} of ${pages.size}"
-            canvas.drawText(footer, W / 2f - fp.measureText(footer) / 2f, H - M + 4f, fp)
+            canvas.drawText(footer, W - M - fp.measureText(footer), H - M + 6f, fp)
+            if (head.name.isNotBlank()) canvas.drawText(head.name, M, H - M + 6f, fp)
             doc.finishPage(page)
         }
 
@@ -161,7 +181,7 @@ object ReorderPdf {
         return file
     }
 
-    private fun drawLetterhead(canvas: Canvas, head: Letterhead, dateText: String, content: Float) {
+    private fun drawLetterhead(canvas: Canvas, head: Letterhead, dateText: String, content: Float, count: Int) {
         var textX = M
         val top = M
         val logo = head.logo
@@ -173,7 +193,7 @@ object ReorderPdf {
         }
         val nameWidth = (W - M - textX - 150f).toInt()
         val name = head.name.ifBlank { "Reorder list" }
-        val nl = layout(name, paint(18f, true, head.color), nameWidth)
+        val nl = layout(name, paint(20f, true, head.color), nameWidth)
         val cl = if (head.contact.isNotBlank()) layout(head.contact, paint(9f, false, grey), nameWidth) else null
         val blockH = nl.height + (cl?.let { it.height + 3f } ?: 0f)
         val headH = maxOf(if (logo != null) 56f else 44f, blockH)
@@ -183,23 +203,28 @@ object ReorderPdf {
             canvas.save(); canvas.translate(textX, y0 + nl.height + 3f); cl.draw(canvas); canvas.restore()
         }
         // Right side: what this page is and when.
-        val rp = paint(12f, true, ink)
+        val rp = paint(13f, true, head.color)
         val title = "REORDER LIST"
         canvas.drawText(title, W - M - rp.measureText(title), top + 16f, rp)
-        val dp = paint(10f, false, grey)
-        canvas.drawText(dateText, W - M - dp.measureText(dateText), top + 32f, dp)
+        val dp = paint(10.5f, false, ink)
+        canvas.drawText(dateText, W - M - dp.measureText(dateText), top + 33f, dp)
         val ruleY = top + headH + 12f
-        val rule = Paint().apply { color = head.color; strokeWidth = 1.6f }
-        canvas.drawLine(M, ruleY, W - M, ruleY, rule)
+        val thick = Paint().apply { color = head.color; strokeWidth = 2.6f }
+        canvas.drawLine(M, ruleY, W - M, ruleY, thick)
+        val thin = Paint().apply { color = ink; strokeWidth = 0.7f }
+        canvas.drawLine(M, ruleY + 4f, W - M, ruleY + 4f, thin)
+        val cp = paint(10.5f, true, ink)
+        val label = if (count == 1) "1 item to order" else "$count items to order"
+        canvas.drawText(label, M, ruleY + 22f, cp)
     }
 
     private fun drawCompactHeader(canvas: Canvas, head: Letterhead, dateText: String, content: Float) {
-        val p = paint(10f, true, head.color)
+        val p = paint(11f, true, head.color)
         val left = "${head.name.ifBlank { "Reorder list" }} · Reorder list (continued)"
         canvas.drawText(left, M, M + 12f, p)
-        val dp = paint(9f, false, grey)
+        val dp = paint(10f, false, ink)
         canvas.drawText(dateText, W - M - dp.measureText(dateText), M + 12f, dp)
-        val rule = Paint().apply { color = head.color; strokeWidth = 1f }
+        val rule = Paint().apply { color = head.color; strokeWidth = 2f }
         canvas.drawLine(M, M + 22f, W - M, M + 22f, rule)
     }
 
