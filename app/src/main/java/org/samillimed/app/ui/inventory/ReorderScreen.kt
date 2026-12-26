@@ -53,7 +53,11 @@ import org.samillimed.app.data.inventory.StockBatch
 import org.samillimed.app.data.inventory.formatMixedUnits
 import org.samillimed.app.data.inventory.isExpired
 import org.samillimed.app.data.inventory.suggestedReorderBase
+import org.samillimed.app.data.reports.OrderItem
 import org.samillimed.app.data.reports.ProductStat
+import org.samillimed.app.data.reports.ReorderPdf
+import org.samillimed.app.data.reports.currentLetterhead
+import org.samillimed.app.data.reports.reorderText
 import org.samillimed.app.ui.common.EmptyState
 import org.samillimed.app.ui.common.FormTextField
 import org.samillimed.app.ui.common.LoadingState
@@ -196,18 +200,31 @@ fun ReorderScreen(
     }
     val removedCount = remember(qualifyingIds, choices) { choices.removed.count { it in qualifyingIds } }
 
-    fun share() {
-        val lines = rows.mapNotNull { r ->
-            val (unit, qty) = effectiveOrder(r, choices)
-            if (qty <= 0L) null else "• ${r.product.name}: ${orderLine(r.product, unit, qty)}"
-        }
-        val text = "Order list - SamilliMed, $today\n" + lines.joinToString("\n")
+    var showShare by remember { mutableStateOf(false) }
+    val dateText = remember { today.format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.ENGLISH)) }
+
+    fun orderItems(): List<OrderItem> = rows.mapNotNull { r ->
+        val (unit, qty) = effectiveOrder(r, choices)
+        if (qty <= 0L) null else OrderItem(r.product.name, orderLine(r.product, unit, qty))
+    }
+
+    fun shareText() {
+        val text = reorderText(currentLetterhead(context), dateText, orderItems())
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_SUBJECT, "Order list")
             putExtra(Intent.EXTRA_TEXT, text)
         }
         context.startActivity(Intent.createChooser(send, "Share order list"))
+    }
+
+    fun sharePdf() {
+        try {
+            val file = ReorderPdf.write(context, currentLetterhead(context), dateText, orderItems())
+            ReorderPdf.share(context, file)
+        } catch (e: Exception) {
+            android.widget.Toast.makeText(context, "Could not make the PDF.", android.widget.Toast.LENGTH_LONG).show()
+        }
     }
 
     Column(modifier.fillMaxSize().background(c.background)) {
@@ -217,7 +234,7 @@ fun ReorderScreen(
             onBack = onBack,
             actions = {
                 InvHeaderPill("Add", enabled = ready) { showAdd = true }
-                InvHeaderPill("Share", enabled = rows.isNotEmpty()) { share() }
+                InvHeaderPill("Share", enabled = rows.isNotEmpty()) { showShare = true }
             },
         )
         if (!ready) {
@@ -271,6 +288,21 @@ fun ReorderScreen(
                 }
             }
         }
+    }
+
+    if (showShare) {
+        AlertDialog(
+            onDismissRequest = { showShare = false },
+            title = { Text("Share order list as", fontWeight = FontWeight.Bold) },
+            text = { Text("PDF has your facility's letterhead and logo and fits A4. Text is one item per line.", color = c.textSecondary, fontSize = 13.sp) },
+            confirmButton = { TextButton(onClick = { showShare = false; sharePdf() }) { Text("PDF", fontWeight = FontWeight.Bold) } },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { showShare = false; shareText() }) { Text("Text") }
+                    TextButton(onClick = { showShare = false }) { Text("Cancel") }
+                }
+            },
+        )
     }
 
     if (showAdd) {
