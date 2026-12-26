@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Text
@@ -156,6 +157,7 @@ fun ReorderScreen(
     var choices by remember { mutableStateOf(ReorderStore.load(context)) }
     var showAdd by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf(false) }
+    var confirmRefresh by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
 
     fun update(next: ReorderChoices) {
@@ -263,6 +265,9 @@ fun ReorderScreen(
                     fontSize = 12.sp,
                     modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp),
                 )
+                TextButton(onClick = { confirmRefresh = true }, modifier = Modifier.padding(start = 12.dp)) {
+                    Text("Refresh list", fontWeight = FontWeight.Bold)
+                }
                 if (rows.isNotEmpty() && shownRows.isEmpty()) {
                     EmptyState(
                         icon = SamilliIcons.Box,
@@ -309,6 +314,28 @@ fun ReorderScreen(
                 }
             }
         }
+    }
+
+    if (confirmRefresh) {
+        AlertDialog(
+            onDismissRequest = { confirmRefresh = false },
+            title = { Text("Refresh the list?", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "The list goes back to what the rules give: products at their reorder level, or out of stock with no level set. " +
+                        "Products you added are taken off, products you removed come back, and the units and quantities you chose are cleared.",
+                    color = c.textSecondary, fontSize = 13.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    update(ReorderChoices(emptySet(), emptySet(), emptyMap()))
+                    searching = false; query = ""
+                    confirmRefresh = false
+                }) { Text("Refresh", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = { TextButton(onClick = { confirmRefresh = false }) { Text("Cancel") } },
+        )
     }
 
     if (showShare) {
@@ -400,6 +427,10 @@ private fun ReorderCard(
     val p = row.product
     var text by remember(p.id) { mutableStateOf(qty.toString()) }
     SamilliCard(Modifier.fillMaxWidth()) {
+        if (row.byHand) {
+            Box(Modifier.fillMaxWidth().height(4.dp).background(c.gold, RoundedCornerShape(2.dp)))
+            Spacer(Modifier.height(8.dp))
+        }
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
                 Text(p.name, color = c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
@@ -407,6 +438,18 @@ private fun ReorderCard(
                     listOf(p.genericNames, p.strengthText, p.dosageForm).filter { it.isNotBlank() }.joinToString(" · ")
                 } else p.type
                 if (detail.isNotBlank()) Text(detail, color = c.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 1.dp))
+            }
+            if (row.byHand) {
+                Text(
+                    "ADDED",
+                    color = c.onReorder,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .padding(top = 10.dp)
+                        .background(c.gold, RoundedCornerShape(50))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                )
             }
             TextButton(onClick = onRemove) { Text("Remove") }
         }
