@@ -33,7 +33,7 @@ object FacilityProvisioner {
     @Volatile private var quotaProject: String? = null
 
 
-    private fun http(token: String, method: String, url: String, body: String? = null): JSONObject {
+    private fun http(token: String, method: String, url: String, body: String? = null, retryDenied: Boolean = true): JSONObject {
         var tries = 0
         while (true) {
             val c = URL(url).openConnection() as HttpURLConnection
@@ -62,7 +62,7 @@ object FacilityProvisioner {
                 val status = err?.optString("status").orEmpty()
                 val msg = err?.optString("message").orEmpty().ifBlank { text.take(200) }
                 // A new project takes a few minutes to apply the owner's permissions: wait, then try again.
-                if (code == 403 && status == "PERMISSION_DENIED" && tries < 30) {
+                if (retryDenied && code == 403 && status == "PERMISSION_DENIED" && tries < 30) {
                     tries++
                     Thread.sleep(10_000)
                     continue
@@ -199,6 +199,21 @@ object FacilityProvisioner {
         }
     }
 
+    // ---------- resetting a password ----------
+
+    /** Sets a new random password for the account with this email and returns it. Owner sign-in required. */
+    fun resetPassword(token: String, projectId: String, email: String): String {
+        quotaProject = projectId
+        val lookup = http(token, "POST", "https://identitytoolkit.googleapis.com/v1/projects/$projectId/accounts:lookup",
+            JSONObject().put("email", JSONArray(listOf(email.trim().lowercase()))).toString())
+        val uid = lookup.optJSONArray("users")?.optJSONObject(0)?.optString("localId").orEmpty()
+        if (uid.isBlank()) throw ProvisionException("No account with that email in this facility.")
+        val password = rand(10, "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789")
+        http(token, "POST", "https://identitytoolkit.googleapis.com/v1/projects/$projectId/accounts:update",
+            JSONObject().put("localId", uid).put("password", password).toString())
+        return password
+    }
+
     // ---------- deleting a facility ----------
 
     /**
@@ -211,6 +226,54 @@ object FacilityProvisioner {
         op.optString("name").takeIf { it.isNotBlank() }?.let {
             pollOperation(token, "https://cloudresourcemanager.googleapis.com/v3/$it", "Deleting the project")
         }
+    }
+
+    // ---------- every SamilliMed project on the owner's Google account ----------
+
+    class FoundProject(val projectId: String, val name: String, val appId: String)
+
+    /** Lists every Firebase project the owner can open that has the SamilliMed Android app in it. */
+    fun findSamilliProjects(token: String, progress: (String) -> Unit): List<FoundProject> {
+        quotaProject = null
+        val all = mutableListOf<Pair<String, String>>()
+        var page: String? = null
+        do {
+            val url = "https://firebase.googleapis.com/v1beta1/projects?pageSize=100" + (page?.let { "&pageToken=$it" } ?: "")
+            val r = http(token, "GET", url, retryDenied = false)
+            val arr = r.optJSONArray("results") ?: JSONArray()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val st = o.optString("state")
+                if (st.isNotBlank() && st != "ACTIVE") continue
+                all.add(o.getString("projectId") to o.optString("displayName"))
+            }
+            page = r.optString("nextPageToken").ifBlank { null }
+        } while (page != null)
+
+        val out = mutableListOf<FoundProject>()
+        all.forEachIndexed { i, (id, nm) ->
+            progress("Checking project ${i + 1} of ${all.size}…")
+            try {
+                val a = http(token, "GET", "https://firebase.googleapis.com/v1beta1/projects/$id/androidApps?pageSize=100", retryDenied = false)
+                val apps = a.optJSONArray("apps") ?: JSONArray()
+                for (k in 0 until apps.length()) {
+                    val app = apps.getJSONObject(k)
+                    if (app.optString("packageName") == PACKAGE) {
+                        out.add(FoundProject(id, nm.ifBlank { id }, app.getString("appId"))); break
+                    }
+                }
+            } catch (e: ProvisionException) { /* a project we cannot read is skipped */ }
+        }
+        return out.sortedBy { it.name.lowercase() }
+    }
+
+    /** The web API key of the SamilliMed app in a project, read from its Firebase config. */
+    fun appApiKey(token: String, projectId: String, appId: String): String {
+        quotaProject = null
+        val r = http(token, "GET", "https://firebase.googleapis.com/v1beta1/projects/$projectId/androidApps/$appId/config", retryDenied = false)
+        val raw = android.util.Base64.decode(r.getString("configFileContents"), android.util.Base64.DEFAULT)
+        val cfg = JSONObject(String(raw))
+        return cfg.getJSONArray("client").getJSONObject(0).getJSONArray("api_key").getJSONObject(0).getString("current_key")
     }
 
     // ---------- the owner's one manual tap ----------

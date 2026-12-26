@@ -79,16 +79,19 @@ fun FacilitiesCard(modifier: Modifier = Modifier) {
             "Each facility has its own project and a 6-letter code. Give the code to the facility's administrator; staff type it under \"Change facility\" on the sign-in screen.",
             color = c.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp),
         )
+        var resetting by remember { mutableStateOf<FacilityDirectory.Entry?>(null) }
         items.forEach { e ->
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text(e.name.ifBlank { e.settings.projectId }, color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                    Text("Code ${e.code}  ·  ${e.settings.projectId}", color = c.textSecondary, fontSize = 12.sp)
+            Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                Text(e.name.ifBlank { e.settings.projectId }, color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Text("Code ${e.code}  ·  ${e.settings.projectId}", color = c.textSecondary, fontSize = 12.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    TextButton(onClick = { resetting = e }) { Text("Reset password") }
+                    TextButton(onClick = { FacilityDirectory.remove(e.code) { err -> if (err != null) message = err } }) { Text("Unlist") }
+                    TextButton(onClick = { deleting = e }) { Text("Delete", color = c.urgent, fontWeight = FontWeight.Bold) }
                 }
-                TextButton(onClick = { FacilityDirectory.remove(e.code) { err -> if (err != null) message = err } }) { Text("Unlist") }
-                TextButton(onClick = { deleting = e }) { Text("Delete", color = c.urgent, fontWeight = FontWeight.Bold) }
             }
         }
+        resetting?.let { ResetPasswordDialog(it, onClose = { resetting = null }) }
         if (items.isEmpty()) Text("No facilities yet.", color = c.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
 
         Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -116,6 +119,61 @@ fun FacilitiesCard(modifier: Modifier = Modifier) {
                     }
                 }
             }) { Text("Update rules on all facilities") }
+        }
+        var found by remember { mutableStateOf<List<FacilityProvisioner.FoundProject>?>(null) }
+        var foundToken by remember { mutableStateOf<String?>(null) }
+        var deletingFound by remember { mutableStateOf<FacilityProvisioner.FoundProject?>(null) }
+        val mainId = remember { runCatching { com.google.firebase.FirebaseApp.getInstance().options.projectId }.getOrNull() }
+        TextButton(enabled = !busy, onClick = {
+            busy = true; message = "Asking Google for permission…"
+            signIn signInFind@{ token, err ->
+                if (token == null) { busy = false; message = err; return@signInFind }
+                scope.launch {
+                    try {
+                        found = withContext(Dispatchers.IO) { FacilityProvisioner.findSamilliProjects(token) { message = it } }
+                        foundToken = token
+                        message = "Found ${found?.size ?: 0} SamilliMed projects on your Google account."
+                    } catch (ex: Exception) { message = ex.message ?: "Could not list your projects." }
+                    busy = false
+                }
+            }
+        }) { Text("Find all SamilliMed projects") }
+        found?.forEach { f ->
+            val listed = items.firstOrNull { it.settings.projectId == f.projectId }
+            Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                Text(f.name, color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Text(
+                    f.projectId + "  ·  " + when {
+                        f.projectId == mainId -> "your main project"
+                        listed != null -> "on your list, code ${listed.code}"
+                        else -> "not on your list"
+                    },
+                    color = c.textSecondary, fontSize = 12.sp,
+                )
+                if (f.projectId != mainId) Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (listed == null) TextButton(enabled = !busy, onClick = {
+                        val t = foundToken ?: return@TextButton
+                        busy = true; message = "Adding ${f.name}…"
+                        scope.launch {
+                            try {
+                                val key = withContext(Dispatchers.IO) { FacilityProvisioner.appApiKey(t, f.projectId, f.appId) }
+                                FacilityDirectory.register(f.name, FacilityConnection.Settings(f.projectId, f.appId, key)) { code, err ->
+                                    busy = false
+                                    message = if (code != null) "Added ${f.name}. Facility code: $code" else err
+                                }
+                            } catch (ex: Exception) { busy = false; message = ex.message ?: "Could not add it." }
+                        }
+                    }) { Text("Add to list") }
+                    TextButton(onClick = { deletingFound = f }) { Text("Delete", color = c.urgent, fontWeight = FontWeight.Bold) }
+                }
+            }
+        }
+        deletingFound?.let { f ->
+            DeleteFoundDialog(f, foundToken, onClose = { deletingFound = null }, onDeleted = {
+                found = found?.filter { it.projectId != f.projectId }
+                items.firstOrNull { it.settings.projectId == f.projectId }?.let { FacilityDirectory.remove(it.code) { } }
+                deletingFound = null
+            })
         }
         if (adding) {
             Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -193,6 +251,106 @@ private fun DeleteFacilityDialog(entry: FacilityDirectory.Entry, onClose: () -> 
             ) { Text(if (busy) "Deleting…" else "Delete forever", color = c.urgent, fontWeight = FontWeight.Bold) }
         },
         dismissButton = { TextButton(enabled = !busy, onClick = onClose) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun DeleteFoundDialog(f: FacilityProvisioner.FoundProject, token: String?, onClose: () -> Unit, onDeleted: () -> Unit) {
+    val c = SamilliTheme.colors
+    val scope = rememberCoroutineScope()
+    var typed by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onClose() },
+        title = { Text("Delete ${f.name}?", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "This deletes the whole project ${f.projectId}: every product, stock record, sale, account and setting. " +
+                        "Everyone signed in to it loses access at once. Google keeps a deleted project for about 30 days, " +
+                        "but the app cannot bring it back.",
+                    color = c.textPrimary, fontSize = 13.sp,
+                )
+                FormTextField(typed, { typed = it.uppercase().trim() }, label = "Type DELETE to confirm")
+                error?.let { Text(it, color = c.urgent, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !busy && token != null && typed == "DELETE", onClick = {
+                busy = true; error = null
+                scope.launch {
+                    try {
+                        withContext(Dispatchers.IO) { FacilityProvisioner.deleteProject(token!!, f.projectId) }
+                        onDeleted()
+                    } catch (e: Exception) {
+                        busy = false
+                        error = (e.message ?: "Could not delete the project.") + "\nIf the sign-in has expired, tap Find all SamilliMed projects again."
+                    }
+                }
+            }) { Text(if (busy) "Deleting…" else "Delete forever", color = c.urgent, fontWeight = FontWeight.Bold) }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = onClose) { Text("Cancel") } },
+    )
+}
+
+private fun copyText(context: android.content.Context, label: String, text: String) {
+    val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+    cm.setPrimaryClip(android.content.ClipData.newPlainText(label, text))
+    android.widget.Toast.makeText(context, "Copied", android.widget.Toast.LENGTH_SHORT).show()
+}
+
+@Composable
+private fun ResetPasswordDialog(entry: FacilityDirectory.Entry, onClose: () -> Unit) {
+    val c = SamilliTheme.colors
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val signIn = rememberOwnerGoogleSignIn()
+    var email by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var newPassword by remember { mutableStateOf<String?>(null) }
+    val label = entry.name.ifBlank { entry.settings.projectId }
+
+    AlertDialog(
+        onDismissRequest = { if (!busy) onClose() },
+        title = { Text("Reset a password", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val done = newPassword
+                if (done == null) {
+                    Text("Sets a new password for one account at $label. The old password stops working at once.", color = c.textSecondary, fontSize = 13.sp)
+                    FormTextField(email, { email = it.trim() }, label = "The person's sign-in email")
+                } else {
+                    Text("New password for ${email.lowercase()}:", color = c.textPrimary, fontSize = 13.sp)
+                    Text(done, color = c.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text("Give it to them privately. The app cannot show it again.", color = c.urgent, fontSize = 12.sp)
+                    TextButton(onClick = { copyText(context, "Password", done) }) { Text("Copy password") }
+                }
+                error?.let { Text(it, color = c.urgent, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
+            }
+        },
+        confirmButton = {
+            if (newPassword == null) {
+                TextButton(enabled = !busy && email.contains("@"), onClick = {
+                    busy = true; error = null
+                    signIn signInReset@{ token, err ->
+                        if (token == null) { busy = false; error = err; return@signInReset }
+                        scope.launch {
+                            try {
+                                newPassword = withContext(Dispatchers.IO) { FacilityProvisioner.resetPassword(token, entry.settings.projectId, email) }
+                            } catch (e: Exception) {
+                                error = e.message ?: "Could not reset the password."
+                            }
+                            busy = false
+                        }
+                    }
+                }) { Text(if (busy) "Working…" else "Reset", fontWeight = FontWeight.Bold) }
+            } else {
+                TextButton(onClick = onClose) { Text("Done", fontWeight = FontWeight.Bold) }
+            }
+        },
+        dismissButton = { if (newPassword == null) TextButton(enabled = !busy, onClick = onClose) { Text("Cancel") } },
     )
 }
 
@@ -297,7 +455,11 @@ private fun CreateFacilityDialog(onClose: () -> Unit) {
                     Stage.Done -> {
                         Text("Facility ready. Facility code: $code", color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         Text("Give each administrator their sign-in below. They should keep the password private.", color = c.textSecondary, fontSize = 12.sp)
-                        created.forEach { Text("${it.name}\n${it.email}\nPassword: ${it.password}", color = c.textPrimary, fontSize = 13.sp) }
+                        Text("Write these down or copy them now. The app cannot show a password again.", color = c.urgent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        created.forEach {
+                            Text("${it.name}\n${it.email}\nPassword: ${it.password}", color = c.textPrimary, fontSize = 13.sp)
+                            TextButton(onClick = { copyText(context, "Password for ${it.email}", it.password) }) { Text("Copy password") }
+                        }
                     }
                     Stage.Failed -> Text("It stopped: ${error.orEmpty()}\n\nNothing is lost. Tap Start to carry on from where it stopped.", color = c.urgent, fontSize = 13.sp)
                 }
