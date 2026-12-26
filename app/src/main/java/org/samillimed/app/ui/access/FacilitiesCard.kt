@@ -61,6 +61,7 @@ fun FacilitiesCard(modifier: Modifier = Modifier) {
         }
         val items = remember { mutableStateListOf<FacilityDirectory.Entry>() }
         var adding by remember { mutableStateOf(false) }
+        var deleting by remember { mutableStateOf<FacilityDirectory.Entry?>(null) }
         var creating by remember { mutableStateOf(FacilityProvisioner.loadProvisional(context) != null) }
         var name by remember { mutableStateOf("") }
         var setup by remember { mutableStateOf("") }
@@ -84,7 +85,8 @@ fun FacilitiesCard(modifier: Modifier = Modifier) {
                     Text(e.name.ifBlank { e.settings.projectId }, color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                     Text("Code ${e.code}  ·  ${e.settings.projectId}", color = c.textSecondary, fontSize = 12.sp)
                 }
-                TextButton(onClick = { FacilityDirectory.remove(e.code) { err -> if (err != null) message = err } }) { Text("Remove") }
+                TextButton(onClick = { FacilityDirectory.remove(e.code) { err -> if (err != null) message = err } }) { Text("Unlist") }
+                TextButton(onClick = { deleting = e }) { Text("Delete", color = c.urgent, fontWeight = FontWeight.Bold) }
             }
         }
         if (items.isEmpty()) Text("No facilities yet.", color = c.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
@@ -136,7 +138,62 @@ fun FacilitiesCard(modifier: Modifier = Modifier) {
         }
         message?.let { Text(it, color = c.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
         if (creating) CreateFacilityDialog(onClose = { creating = false })
+        deleting?.let { DeleteFacilityDialog(it, onClose = { deleting = null }) }
     }
+}
+
+@Composable
+private fun DeleteFacilityDialog(entry: FacilityDirectory.Entry, onClose: () -> Unit) {
+    val c = SamilliTheme.colors
+    val scope = rememberCoroutineScope()
+    val signIn = rememberOwnerGoogleSignIn()
+    val isMain = remember { runCatching { com.google.firebase.FirebaseApp.getInstance().options.projectId }.getOrNull() == entry.settings.projectId }
+    var typed by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val label = entry.name.ifBlank { entry.settings.projectId }
+
+    AlertDialog(
+        onDismissRequest = { if (!busy) onClose() },
+        title = { Text("Delete $label?", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (isMain) {
+                    Text("This is your own main project. It cannot be deleted from the app.", color = c.urgent, fontSize = 13.sp)
+                } else {
+                    Text(
+                        "This deletes the facility's whole project: every product, stock record, sale, account and setting. " +
+                            "Everyone signed in to it loses access at once. Google keeps a deleted project for about 30 days, " +
+                            "but the app cannot bring it back.",
+                        color = c.textPrimary, fontSize = 13.sp,
+                    )
+                    FormTextField(typed, { typed = it.uppercase().trim() }, label = "Type the facility code ${entry.code} to confirm")
+                }
+                error?.let { Text(it, color = c.urgent, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !busy && !isMain && typed == entry.code,
+                onClick = {
+                    busy = true; error = null
+                    signIn signInDel@{ token, err ->
+                        if (token == null) { busy = false; error = err; return@signInDel }
+                        scope.launch {
+                            try {
+                                withContext(Dispatchers.IO) { FacilityProvisioner.deleteProject(token, entry.settings.projectId) }
+                                FacilityDirectory.remove(entry.code) { busy = false; onClose() }
+                            } catch (e: Exception) {
+                                busy = false
+                                error = e.message ?: "Could not delete the facility."
+                            }
+                        }
+                    }
+                },
+            ) { Text(if (busy) "Deleting…" else "Delete forever", color = c.urgent, fontWeight = FontWeight.Bold) }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = onClose) { Text("Cancel") } },
+    )
 }
 
 private enum class Stage { Form, Working, NeedSignIn, Done, Failed }

@@ -199,6 +199,20 @@ object FacilityProvisioner {
         }
     }
 
+    // ---------- deleting a facility ----------
+
+    /**
+     * Deletes the facility's whole Google Cloud project. Google keeps it for about 30 days before it is
+     * gone for good. Needs the same owner sign-in that created it.
+     */
+    fun deleteProject(token: String, projectId: String) {
+        quotaProject = null
+        val op = http(token, "DELETE", "https://cloudresourcemanager.googleapis.com/v3/projects/$projectId")
+        op.optString("name").takeIf { it.isNotBlank() }?.let {
+            pollOperation(token, "https://cloudresourcemanager.googleapis.com/v3/$it", "Deleting the project")
+        }
+    }
+
     // ---------- the owner's one manual tap ----------
 
     fun authReady(token: String, projectId: String): Boolean = try {
