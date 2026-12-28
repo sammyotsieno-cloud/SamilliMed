@@ -33,6 +33,7 @@ fun FacilitySetupLink(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val c = SamilliTheme.colors
     var open by remember { mutableStateOf(false) }
+    var forgot by remember { mutableStateOf(false) }
     val saved = remember(open) { FacilityConnection.saved(context) }
 
     Column(
@@ -46,12 +47,14 @@ fun FacilitySetupLink(modifier: Modifier = Modifier) {
             color = c.textMuted,
             fontSize = 11.sp,
         )
-        TextButton(onClick = { open = true }) {
-            Text("Change facility", fontWeight = FontWeight.Bold)
+        Row {
+            TextButton(onClick = { forgot = true }) { Text("Forgot password?", fontWeight = FontWeight.Bold) }
+            TextButton(onClick = { open = true }) { Text("Change facility", fontWeight = FontWeight.Bold) }
         }
     }
 
     if (open) SetupDialog(onDismiss = { open = false })
+    if (forgot) ForgotPasswordDialog(onDismiss = { forgot = false })
 }
 
 @Composable
@@ -146,5 +149,37 @@ private fun SetupDialog(onDismiss: () -> Unit) {
                 }
             }
         },
+    )
+}
+
+@Composable
+private fun ForgotPasswordDialog(onDismiss: () -> Unit) {
+    val c = SamilliTheme.colors
+    var email by remember { mutableStateOf("") }
+    var sent by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text("Forgot password", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (!sent) {
+                    Text("Enter your sign-in email. If it has an account, a link to choose a new password is sent to it. Check the spam folder too.", color = c.textSecondary, fontSize = 13.sp)
+                    FormTextField(email, { email = it.trim() }, label = "Email")
+                } else {
+                    Text("If that email has an account, a reset link is on its way. If nothing arrives, ask an administrator to reset it for you.", color = c.textPrimary, fontSize = 14.sp)
+                }
+            }
+        },
+        confirmButton = {
+            if (!sent) {
+                TextButton(enabled = !busy && email.contains("@"), onClick = {
+                    busy = true
+                    org.samillimed.app.data.facility.FacilityScope.auth().sendPasswordResetEmail(email)
+                        .addOnCompleteListener { busy = false; sent = true }
+                }) { Text(if (busy) "Sending…" else "Send link", fontWeight = FontWeight.Bold) }
+            } else TextButton(onClick = onDismiss) { Text("Done", fontWeight = FontWeight.Bold) }
+        },
+        dismissButton = { if (!sent) TextButton(enabled = !busy, onClick = onDismiss) { Text("Cancel") } },
     )
 }

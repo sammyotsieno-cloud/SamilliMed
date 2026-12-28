@@ -120,61 +120,6 @@ fun FacilitiesCard(modifier: Modifier = Modifier) {
                 }
             }) { Text("Update rules on all facilities") }
         }
-        var found by remember { mutableStateOf<List<FacilityProvisioner.FoundProject>?>(null) }
-        var foundToken by remember { mutableStateOf<String?>(null) }
-        var deletingFound by remember { mutableStateOf<FacilityProvisioner.FoundProject?>(null) }
-        val mainId = remember { runCatching { com.google.firebase.FirebaseApp.getInstance().options.projectId }.getOrNull() }
-        TextButton(enabled = !busy, onClick = {
-            busy = true; message = "Asking Google for permission…"
-            signIn signInFind@{ token, err ->
-                if (token == null) { busy = false; message = err; return@signInFind }
-                scope.launch {
-                    try {
-                        found = withContext(Dispatchers.IO) { FacilityProvisioner.findSamilliProjects(token) { message = it } }
-                        foundToken = token
-                        message = "Found ${found?.size ?: 0} SamilliMed projects on your Google account."
-                    } catch (ex: Exception) { message = ex.message ?: "Could not list your projects." }
-                    busy = false
-                }
-            }
-        }) { Text("Find all SamilliMed projects") }
-        found?.forEach { f ->
-            val listed = items.firstOrNull { it.settings.projectId == f.projectId }
-            Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
-                Text(f.name, color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                Text(
-                    f.projectId + "  ·  " + when {
-                        f.projectId == mainId -> "your main project"
-                        listed != null -> "on your list, code ${listed.code}"
-                        else -> "not on your list"
-                    },
-                    color = c.textSecondary, fontSize = 12.sp,
-                )
-                if (f.projectId != mainId) Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    if (listed == null) TextButton(enabled = !busy, onClick = {
-                        val t = foundToken ?: return@TextButton
-                        busy = true; message = "Adding ${f.name}…"
-                        scope.launch {
-                            try {
-                                val key = withContext(Dispatchers.IO) { FacilityProvisioner.appApiKey(t, f.projectId, f.appId) }
-                                FacilityDirectory.register(f.name, FacilityConnection.Settings(f.projectId, f.appId, key)) { code, err ->
-                                    busy = false
-                                    message = if (code != null) "Added ${f.name}. Facility code: $code" else err
-                                }
-                            } catch (ex: Exception) { busy = false; message = ex.message ?: "Could not add it." }
-                        }
-                    }) { Text("Add to list") }
-                    TextButton(onClick = { deletingFound = f }) { Text("Delete", color = c.urgent, fontWeight = FontWeight.Bold) }
-                }
-            }
-        }
-        deletingFound?.let { f ->
-            DeleteFoundDialog(f, foundToken, onClose = { deletingFound = null }, onDeleted = {
-                found = found?.filter { it.projectId != f.projectId }
-                items.firstOrNull { it.settings.projectId == f.projectId }?.let { FacilityDirectory.remove(it.code) { } }
-                deletingFound = null
-            })
-        }
         if (adding) {
             Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 FormTextField(name, { name = it }, label = "Facility name")
@@ -249,46 +194,6 @@ private fun DeleteFacilityDialog(entry: FacilityDirectory.Entry, onClose: () -> 
                     }
                 },
             ) { Text(if (busy) "Deleting…" else "Delete forever", color = c.urgent, fontWeight = FontWeight.Bold) }
-        },
-        dismissButton = { TextButton(enabled = !busy, onClick = onClose) { Text("Cancel") } },
-    )
-}
-
-@Composable
-private fun DeleteFoundDialog(f: FacilityProvisioner.FoundProject, token: String?, onClose: () -> Unit, onDeleted: () -> Unit) {
-    val c = SamilliTheme.colors
-    val scope = rememberCoroutineScope()
-    var typed by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    AlertDialog(
-        onDismissRequest = { if (!busy) onClose() },
-        title = { Text("Delete ${f.name}?", fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    "This deletes the whole project ${f.projectId}: every product, stock record, sale, account and setting. " +
-                        "Everyone signed in to it loses access at once. Google keeps a deleted project for about 30 days, " +
-                        "but the app cannot bring it back.",
-                    color = c.textPrimary, fontSize = 13.sp,
-                )
-                FormTextField(typed, { typed = it.uppercase().trim() }, label = "Type DELETE to confirm")
-                error?.let { Text(it, color = c.urgent, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
-            }
-        },
-        confirmButton = {
-            TextButton(enabled = !busy && token != null && typed == "DELETE", onClick = {
-                busy = true; error = null
-                scope.launch {
-                    try {
-                        withContext(Dispatchers.IO) { FacilityProvisioner.deleteProject(token!!, f.projectId) }
-                        onDeleted()
-                    } catch (e: Exception) {
-                        busy = false
-                        error = (e.message ?: "Could not delete the project.") + "\nIf the sign-in has expired, tap Find all SamilliMed projects again."
-                    }
-                }
-            }) { Text(if (busy) "Deleting…" else "Delete forever", color = c.urgent, fontWeight = FontWeight.Bold) }
         },
         dismissButton = { TextButton(enabled = !busy, onClick = onClose) { Text("Cancel") } },
     )

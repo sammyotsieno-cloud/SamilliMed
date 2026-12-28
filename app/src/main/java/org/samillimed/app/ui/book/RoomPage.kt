@@ -25,6 +25,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,6 +40,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.samillimed.app.ui.home.HomeData
+import org.samillimed.app.ui.auth.ChangePasswordDialog
+import org.samillimed.app.ui.auth.ProfileDialog
+import org.samillimed.app.ui.auth.LockIcon
 import org.samillimed.app.ui.navigation.LogOutIcon
 import org.samillimed.app.ui.navigation.Route
 import org.samillimed.app.ui.navigation.allowed
@@ -179,6 +186,34 @@ fun RoomPage(
                         )
                         repeat(columns - 1) { Spacer(Modifier.weight(1f)) }
                     }
+                    var showProfile by remember { mutableStateOf(false) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        FunctionLine(
+                            icon = LockIcon,
+                            title = "My profile",
+                            detail = "Your name, phone and job title",
+                            tag = null,
+                            accent = accent,
+                            modifier = Modifier.weight(1f),
+                            onClick = { showProfile = true },
+                        )
+                        repeat(columns - 1) { Spacer(Modifier.weight(1f)) }
+                    }
+                    if (showProfile) ProfileDialog(onDismiss = { showProfile = false })
+                    var showChangePassword by remember { mutableStateOf(false) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        FunctionLine(
+                            icon = LockIcon,
+                            title = "Change password",
+                            detail = "Choose a new password for your sign-in",
+                            tag = null,
+                            accent = accent,
+                            modifier = Modifier.weight(1f),
+                            onClick = { showChangePassword = true },
+                        )
+                        repeat(columns - 1) { Spacer(Modifier.weight(1f)) }
+                    }
+                    if (showChangePassword) ChangePasswordDialog(onDismiss = { showChangePassword = false })
                 }
 
                 if (items.isEmpty() && room != Route.Door) {
