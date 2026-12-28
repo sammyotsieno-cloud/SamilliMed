@@ -25,6 +25,9 @@ data class UserProfile(
     val facilityId: String = "",
     val role: String = UserRole.STAFF,
     val active: Boolean = true,
+    val phone: String = "",
+    val jobTitle: String = "",
+    val licenceNo: String = "",
 )
 
 val UserProfile.isOwner: Boolean get() = role == UserRole.OWNER

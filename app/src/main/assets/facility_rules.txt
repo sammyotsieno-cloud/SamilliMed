@@ -1,4 +1,4 @@
-// SamilliMed facility rules v3
+// SamilliMed facility rules v4
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -21,12 +21,16 @@ service cloud.firestore {
       allow read: if signedIn() && (request.auth.uid == uid || isOwner()
                      || (me().role == 'admin' && me().facilityId == resource.data.facilityId));
       allow write: if isOwner();
-      // A facility administrator adds and switches on or off the people in their own facility.
+      // A facility administrator adds people in their own facility, and switches them on or off.
       allow create: if isAdmin(request.resource.data.facilityId)
                     && request.resource.data.role == 'staff';
       allow update: if isAdmin(resource.data.facilityId) && resource.data.role == 'staff'
-                    && request.resource.data.role == 'staff'
-                    && request.resource.data.facilityId == resource.data.facilityId;
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active']);
+      // Everyone keeps their own profile. What they save is final: nobody else can overwrite it
+      // (the owner can, through the console). Role, facility and email cannot be changed this way.
+      allow update: if signedIn() && request.auth.uid == uid && resource.data.active == true
+                    && request.resource.data.diff(resource.data).affectedKeys()
+                         .hasOnly(['name', 'phone', 'jobTitle', 'licenceNo']);
     }
 
     // The owner's list of facilities. A phone may look up one facility by its code, but cannot list them.
