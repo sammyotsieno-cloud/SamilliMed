@@ -33,6 +33,10 @@ private val STOCK_RECONCILIATIONS: String get() = FacilityScope.path("stockRecon
 
 private const val MAX_WRITES = 480
 
+/** Set only by the practice data loader, so test bills can carry past dates. Normally null. */
+@Volatile
+var testClockMillis: Long? = null
+
 // ---- what the screen sends ----------------------------------------------------------------
 
 /** A medicine or item on the bill. priceCents is per the unit that was chosen. */
@@ -275,7 +279,10 @@ class DispensingRepository(
             return
         }
 
-        val shiftContext = ShiftResolver.current()
+        val shiftContext = ShiftResolver.current(
+            testClockMillis?.let { java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(it), ZoneId.systemDefault()) }
+                ?: java.time.LocalDateTime.now(),
+        )
         val todayStartMillis = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val productIds = request.products.map { it.productId }.distinct()
 
@@ -329,7 +336,7 @@ class DispensingRepository(
             return
         }
 
-        val now = System.currentTimeMillis()
+        val now = testClockMillis ?: System.currentTimeMillis()
         val dateKey = shiftContext.dateKey
         val monthKey = dateKey.take(7)
         val recordRef = db.collection(DISPENSING_RECORDS).document(request.id)
