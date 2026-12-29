@@ -55,8 +55,8 @@ fun TestDataCard(modifier: Modifier = Modifier) {
             return@SamilliCard
         }
         Text(
-            "Adds your registered products plus common extras, services and lab tests, three stock deliveries, " +
-                "14 days of bills (cash, M-Pesa, card) and expenses. It cannot be taken out again: when you are done, " +
+            "Adds your registered products plus common extras, services and lab tests, six stock deliveries, " +
+                "30 days of bills (cash, M-Pesa, card) and expenses. It cannot be taken out again: when you are done, " +
                 "delete this test facility from the main facility.",
             color = c.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp),
         )
@@ -79,7 +79,7 @@ fun TestDataCard(modifier: Modifier = Modifier) {
             title = { Text("Load practice data?", fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "This takes a few minutes. Keep the app open and stay connected until it says it is done. " +
+                    "This takes about ten minutes. Keep the app open and stay connected until it says it is done. " +
                         "Only do this in a test facility.",
                 )
             },

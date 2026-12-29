@@ -22,8 +22,8 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /**
- * Loads realistic practice data into a TEST facility: the registered products, services, three
- * stock deliveries, two weeks of bills (cash, M-Pesa, card) and expenses. Everything goes through
+ * Loads realistic practice data into a TEST facility: the registered products, services, six
+ * stock deliveries, a month of bills (cash, M-Pesa, card) and expenses. Everything goes through
  * the app's own save functions, so stock, batches and reports behave exactly as for real entries.
  * Remove it by deleting the test facility.
  */
@@ -217,7 +217,7 @@ object TestData {
         val rnd = Random(2026)
         val now = System.currentTimeMillis()
         val today = LocalDate.now()
-        val days = (14 downTo 1).map { today.minusDays(it.toLong()) }
+        val days = (30 downTo 1).map { today.minusDays(it.toLong()) }
 
         // 1. products and services -----------------------------------------------------------
         progress("Registering products and services…")
@@ -354,8 +354,13 @@ object TestData {
         var salesCents = 0L
 
         for ((dayIndex, date) in days.withIndex()) {
-            if (dayIndex == 6) { progress("Day 7: second delivery…"); deliver(2, date, "Coast Medical Supplies (test)", restock, 1.04) }
-            if (dayIndex == 11) { progress("Day 12: third delivery…"); deliver(3, date, "Nairobi Pharma Distributors (test)", topUp, 1.06) }
+            when (dayIndex) {
+                5 -> { progress("Day 6: delivery…"); deliver(3, date, "Nairobi Pharma Distributors (test)", topUp, 1.02) }
+                10 -> { progress("Day 11: delivery…"); deliver(2, date, "Coast Medical Supplies (test)", restock, 1.04) }
+                15 -> { progress("Day 16: delivery…"); deliver(4, date, "Nairobi Pharma Distributors (test)", topUp, 1.05) }
+                20 -> { progress("Day 21: delivery…"); deliver(5, date, "Coast Medical Supplies (test)", restock, 1.07) }
+                25 -> { progress("Day 26: delivery…"); deliver(6, date, "Nairobi Pharma Distributors (test)", topUp, 1.09) }
+            }
 
             val weekend = date.dayOfWeek.value >= 6
             val target = if (weekend) 5 + rnd.nextInt(5) else 9 + rnd.nextInt(7)
@@ -440,8 +445,8 @@ object TestData {
                 } catch (_: Exception) { }
             }
             if (dayIndex == 0) spend("Rent", 25000, "Monthly rent (test)", PaymentMethod.MPESA)
-            if (dayIndex == 13) spend("Salaries", 30000, "Staff salaries (test)", PaymentMethod.CASH)
-            if (dayIndex == 3 || dayIndex == 10) spend("Electricity and water", 1800, "Utilities (test)", PaymentMethod.MPESA)
+            if (dayIndex == 29) spend("Salaries", 30000, "Staff salaries (test)", PaymentMethod.CASH)
+            if (dayIndex == 3 || dayIndex == 10 || dayIndex == 17 || dayIndex == 24) spend("Electricity and water", 1800, "Utilities (test)", PaymentMethod.MPESA)
             if (rnd.nextInt(100) < 60) spend("Transport", 200L + rnd.nextInt(6) * 100L, "Delivery by boda (test)", PaymentMethod.CASH)
             if (rnd.nextInt(100) < 30) spend("Supplies", 400L + rnd.nextInt(17) * 100L, "Packaging and stationery (test)", PaymentMethod.CASH)
             if (rnd.nextInt(100) < 15) spend("Airtime and internet", 100L + rnd.nextInt(5) * 100L, "Airtime (test)", PaymentMethod.MPESA)
@@ -449,8 +454,8 @@ object TestData {
 
         db.collection(settingsMarker).document("testData")
             .set(mapOf("loadedAtMillis" to now, "loadedBy" to user, "bills" to bills)).await()
-        return "Loaded ${products.size} products, ${services.size} services, 3 stock deliveries, $bills bills " +
-            "(KSh ${"%,d".format(salesCents / 100)}) and $expenseNo expenses over 14 days." +
+        return "Loaded ${products.size} products, ${services.size} services, 6 stock deliveries, $bills bills " +
+            "(KSh ${"%,d".format(salesCents / 100)}) and $expenseNo expenses over 30 days." +
             if (failed > 0) " $failed bills could not be saved and were skipped." else ""
     }
 }
