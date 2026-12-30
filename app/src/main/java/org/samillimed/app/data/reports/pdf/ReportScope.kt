@@ -12,6 +12,14 @@ import kotlin.coroutines.resumeWithException
 const val RANK_PROFIT = "PROFIT"
 const val RANK_QTY = "QTY"
 const val RANK_BOTH = "BOTH"
+const val RANK_MARGIN = "MARGIN"
+
+/** The ranking lists chosen, in the order they print. Older saved scopes said BOTH. */
+fun ReportScope.ranks(): List<String> {
+    val set = rankBy.split(",").map { it.trim() }.flatMap { if (it == RANK_BOTH) listOf(RANK_QTY, RANK_PROFIT) else listOf(it) }.toSet()
+    val out = listOf(RANK_QTY, RANK_PROFIT, RANK_MARGIN).filter { it in set }
+    return out.ifEmpty { listOf(RANK_QTY) }
+}
 const val CHART_BAR = "BAR"
 const val CHART_PIE = "PIE"
 const val CHART_TABLE = "TABLE"
@@ -39,7 +47,7 @@ data class ReportScope(
     val name: String,
     val topics: List<String>,
     val topN: Int = 10,
-    val rankBy: String = RANK_BOTH,
+    val rankBy: String = "$RANK_QTY,$RANK_PROFIT",
     val topChart: String = CHART_BAR,
     val dailyChart: String = CHART_BAR,
     val landscape: Boolean = false,
@@ -65,7 +73,7 @@ data class ReportScope(
                 name = o.optString("name", "Custom"),
                 topics = (0 until arr.length()).map { arr.getString(it) },
                 topN = o.optInt("topN", 10).coerceIn(3, 50),
-                rankBy = o.optString("rankBy", RANK_BOTH),
+                rankBy = o.optString("rankBy", "$RANK_QTY,$RANK_PROFIT"),
                 topChart = o.optString("topChart", CHART_BAR),
                 dailyChart = o.optString("dailyChart", CHART_BAR),
                 landscape = o.optBoolean("landscape", false),

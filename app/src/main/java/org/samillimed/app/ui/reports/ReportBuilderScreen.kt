@@ -31,6 +31,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DateRangePicker
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.rememberDateRangePickerState
+import androidx.compose.ui.window.Dialog
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -66,7 +71,8 @@ import org.samillimed.app.data.reports.pdf.CHART_BAR
 import org.samillimed.app.data.reports.pdf.CHART_LINE
 import org.samillimed.app.data.reports.pdf.CHART_PIE
 import org.samillimed.app.data.reports.pdf.CHART_TABLE
-import org.samillimed.app.data.reports.pdf.RANK_BOTH
+import org.samillimed.app.data.reports.pdf.RANK_MARGIN
+import org.samillimed.app.data.reports.pdf.ranks
 import org.samillimed.app.data.reports.pdf.RANK_PROFIT
 import org.samillimed.app.data.reports.pdf.RANK_QTY
 import org.samillimed.app.data.reports.pdf.ReportPdfBuilder
@@ -83,7 +89,9 @@ import org.samillimed.app.ui.inventory.InvChip
 import org.samillimed.app.ui.inventory.InvHeaderPill
 import org.samillimed.app.ui.theme.SamilliTheme
 import java.io.File
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 
@@ -112,6 +120,7 @@ fun ReportBuilderScreen(
     var customFrom by remember { mutableStateOf<LocalDate?>(null) }
     var customTo by remember { mutableStateOf<LocalDate?>(null) }
     var showCustom by remember { mutableStateOf(false) }
+    var showPicker by remember { mutableStateOf(false) }
     var current by remember { mutableStateOf(ReportPresets.all.first()) }
     var scopeLabel by remember { mutableStateOf(ReportPresets.all.first().name) }
     var showSaveName by remember { mutableStateOf(false) }
@@ -237,7 +246,7 @@ fun ReportBuilderScreen(
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PeriodKind.values().forEach { k ->
                     val text = if (k == PeriodKind.CUSTOM && kind == PeriodKind.CUSTOM) "Custom: " + period.title() else k.label
-                    InvChip(text, k == kind) { if (k == PeriodKind.CUSTOM) showCustom = true else kind = k }
+                    InvChip(text, k == kind) { if (k == PeriodKind.CUSTOM) showPicker = true else kind = k }
                 }
             }
             Text(period.title(), color = c.textSecondary, fontSize = 12.sp)
@@ -289,25 +298,24 @@ fun ReportBuilderScreen(
                     Text(current.topN.toString(), color = c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     Stepper("+") { current = current.copy(topN = (current.topN + 5).coerceAtMost(50)); scopeLabel = "Custom" }
                 }
+                Text("Lists to include (tick one or more)", color = c.textSecondary, fontSize = 12.sp)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    InvChip("By quantity", current.rankBy == RANK_QTY) { current = current.copy(rankBy = RANK_QTY); scopeLabel = "Custom" }
-                    if (showCosts) {
-                        InvChip("By profit", current.rankBy == RANK_PROFIT) { current = current.copy(rankBy = RANK_PROFIT); scopeLabel = "Custom" }
-                        InvChip("Both", current.rankBy == RANK_BOTH) { current = current.copy(rankBy = RANK_BOTH); scopeLabel = "Custom" }
+                    val ranks = current.ranks()
+                    fun toggle(r: String) {
+                        val now = if (r in ranks) ranks - r else ranks + r
+                        if (now.isNotEmpty()) { current = current.copy(rankBy = now.joinToString(",")); scopeLabel = "Custom" }
                     }
-                }
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    InvChip("Bars", current.topChart == CHART_BAR) { current = current.copy(topChart = CHART_BAR); scopeLabel = "Custom" }
-                    InvChip("Pie", current.topChart == CHART_PIE) { current = current.copy(topChart = CHART_PIE); scopeLabel = "Custom" }
-                    InvChip("Table", current.topChart == CHART_TABLE) { current = current.copy(topChart = CHART_TABLE); scopeLabel = "Custom" }
+                    InvChip("Quantity sold", RANK_QTY in ranks) { toggle(RANK_QTY) }
+                    if (showCosts) {
+                        InvChip("Total profit", RANK_PROFIT in ranks) { toggle(RANK_PROFIT) }
+                        InvChip("% profit", RANK_MARGIN in ranks) { toggle(RANK_MARGIN) }
+                    }
                 }
                 if (!showCosts) Text("Profit rankings are not available to your account.", color = c.textSecondary, fontSize = 12.sp)
             }
 
             Text("Look", color = c.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                InvChip("Daily: bars", current.dailyChart != CHART_LINE) { current = current.copy(dailyChart = CHART_BAR); scopeLabel = "Custom" }
-                InvChip("Daily: line", current.dailyChart == CHART_LINE) { current = current.copy(dailyChart = CHART_LINE); scopeLabel = "Custom" }
                 InvChip("Portrait", !current.landscape) { current = current.copy(landscape = false); scopeLabel = "Custom" }
                 InvChip("Landscape", current.landscape) { current = current.copy(landscape = true); scopeLabel = "Custom" }
                 InvChip(if (current.compare) "Compare: on" else "Compare: off", current.compare) { current = current.copy(compare = !current.compare); scopeLabel = "Custom" }
@@ -343,6 +351,15 @@ fun ReportBuilderScreen(
             Text("Needs an internet connection. Costs and profit only appear if your account may see them.", color = c.textSecondary, fontSize = 12.sp)
             Spacer(Modifier.height(navBottom + 16.dp))
         }
+    }
+
+    if (showPicker) {
+        DatePickerDialogBox(
+            today = today,
+            onType = { showPicker = false; showCustom = true },
+            onDismiss = { showPicker = false },
+            onPicked = { from, to -> customFrom = from; customTo = to; kind = PeriodKind.CUSTOM; showPicker = false },
+        )
     }
 
     if (showCustom) {
@@ -447,5 +464,47 @@ private fun renderPages(file: File): Pair<List<Bitmap>, Int> {
     } finally {
         renderer.close()
         fd.close()
+    }
+}
+
+/** A calendar to pick the first and last day. Typing the dates is still possible. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DatePickerDialogBox(
+    today: LocalDate,
+    onType: () -> Unit,
+    onDismiss: () -> Unit,
+    onPicked: (LocalDate, LocalDate) -> Unit,
+) {
+    val c = SamilliTheme.colors
+    val state = rememberDateRangePickerState()
+    var error by remember { mutableStateOf<String?>(null) }
+    fun day(ms: Long?): LocalDate? = ms?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(shape = RoundedCornerShape(20.dp), color = c.background) {
+            Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                DateRangePicker(
+                    state = state,
+                    modifier = Modifier.weight(1f, fill = false).height(480.dp),
+                    title = { Text("Pick the first and last day", modifier = Modifier.padding(start = 24.dp, top = 16.dp), fontWeight = FontWeight.Bold, fontSize = 15.sp) },
+                )
+                error?.let { Text(it, color = c.urgent, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 24.dp)) }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onType) { Text("Type dates") }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = onDismiss) { Text("Cancel") }
+                    TextButton(onClick = {
+                        val from = day(state.selectedStartDateMillis)
+                        val to = day(state.selectedEndDateMillis) ?: from
+                        when {
+                            from == null || to == null -> error = "Tap a first day, then a last day."
+                            to.isAfter(today) -> error = "The last day cannot be in the future."
+                            ChronoUnit.DAYS.between(from, to) >= MAX_DAYS -> error = "Choose at most 93 days."
+                            else -> onPicked(from, to)
+                        }
+                    }) { Text("Use these dates", fontWeight = FontWeight.Bold) }
+                }
+            }
+        }
     }
 }

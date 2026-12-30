@@ -616,51 +616,50 @@ class ReportPdfBuilder(
         sectionTitle("Top sellers", 150f)
         val stats = data.stats.filter { it.saleCents > 0L || it.unitsSoldBase > 0L }
         if (stats.isEmpty()) { note("No product sales in this period."); return }
-        val modes = when (scope.rankBy) {
-            RANK_QTY -> listOf(RANK_QTY)
-            RANK_PROFIT -> listOf(RANK_PROFIT)
-            else -> listOf(RANK_QTY, RANK_PROFIT)
-        }
+        val modes = scope.ranks().filter { showCosts || it == RANK_QTY }.ifEmpty { listOf(RANK_QTY) }
         modes.forEach { rankBlock(stats, n, it) }
         note("Quantities are counted in each product's own units.", grey, 8f)
     }
 
+    private fun marginOf(s: ProductStat): Double = if (s.saleCents > 0L) s.profitCents * 100.0 / s.saleCents else 0.0
+
     private fun rankBlock(stats: List<ProductStat>, n: Int, mode: String) {
         val byQty = mode == RANK_QTY
-        val sorted = if (byQty) stats.sortedByDescending { it.unitsSoldBase } else stats.sortedByDescending { it.profitCents }
+        val byMargin = mode == RANK_MARGIN
+        val sorted = when {
+            byQty -> stats.sortedByDescending { it.unitsSoldBase }
+            byMargin -> stats.filter { it.saleCents > 0L }.sortedByDescending { marginOf(it) }
+            else -> stats.sortedByDescending { it.profitCents }
+        }
         val top = sorted.take(n)
-        val heading = (if (byQty) "Top $n by quantity sold" else "Top $n by profit") +
-            (if (!byQty && !showCosts) " (amounts hidden)" else "")
+        val heading = when {
+            byQty -> "Top $n by quantity sold"
+            byMargin -> "Top $n by profit margin (% of sales)"
+            else -> "Top $n by total profit"
+        }
+        fun pct(s: ProductStat) = String.format(Locale.US, "%.1f%%", marginOf(s))
+        fun valueOf(s: ProductStat): Double = when { byQty -> s.unitsSoldBase.toDouble(); byMargin -> marginOf(s); else -> s.profitCents.toDouble() }
+        fun textOf(s: ProductStat): String = when { byQty -> unitsText(s); byMargin -> pct(s); else -> formatKsh(s.profitCents) }
         ensure(130f)
         subTitle(heading)
         when (scope.topChart) {
             CHART_PIE -> {
                 val shown = top.take(7)
                 val rest = sorted.drop(shown.size)
-                val slices = shown.map { s ->
-                    Slice(s.productName, if (byQty) s.unitsSoldBase else s.profitCents.coerceAtLeast(0L),
-                        if (byQty) unitsText(s) else if (showCosts) formatKsh(s.profitCents) else null)
-                }.toMutableList()
-                val restValue = rest.sumOf { if (byQty) it.unitsSoldBase else it.profitCents.coerceAtLeast(0L) }
+                val slices = shown.map { s -> Slice(s.productName, Math.round(valueOf(s).coerceAtLeast(0.0) * 100), textOf(s)) }.toMutableList()
+                val restValue = rest.sumOf { Math.round(valueOf(it).coerceAtLeast(0.0) * 100) }
                 if (restValue > 0L) slices += Slice("All others", restValue, null)
-                donut(slices, if (byQty) "Quantity" else "Profit", "share of total")
+                donut(slices, if (byQty) "Quantity" else if (byMargin) "Margin" else "Profit", "share of total")
             }
             CHART_TABLE -> {
-                val cols = if (showCosts) listOf(Col("#", 0.5f), Col("Product", 4f), Col("Sold", 2f, true), Col("Sales", 1.6f, true), Col("Profit", 1.6f, true))
-                else listOf(Col("#", 0.5f), Col("Product", 4.5f), Col("Sold", 2.4f, true), Col("Sales", 1.8f, true))
+                val cols = listOf(Col("#", 0.5f), Col("Product", 4f), Col("Sold", 2f, true), Col("Sales", 1.6f, true), Col("Profit", 1.6f, true), Col("Margin", 1.1f, true))
                 beginTable(cols)
                 top.forEachIndexed { i, s ->
-                    val row = mutableListOf((i + 1).toString(), s.productName, unitsText(s), formatKsh(s.saleCents))
-                    if (showCosts) row += formatKsh(s.profitCents)
-                    tableRow(cols, row, i % 2 == 1)
+                    tableRow(cols, listOf((i + 1).toString(), s.productName, unitsText(s), formatKsh(s.saleCents), formatKsh(s.profitCents), pct(s)), i % 2 == 1)
                 }
                 endTable()
             }
-            else -> hBars(top.mapIndexed { i, s ->
-                Bar("${i + 1}. ${s.productName}",
-                    if (byQty) s.unitsSoldBase.toDouble() else s.profitCents.toDouble(),
-                    if (byQty) unitsText(s) else if (showCosts) formatKsh(s.profitCents) else "")
-            })
+            else -> hBars(top.mapIndexed { i, s -> Bar("${i + 1}. ${s.productName}", valueOf(s), textOf(s)) })
         }
     }
 
