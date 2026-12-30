@@ -154,7 +154,7 @@ fun ReportBuilderScreen(
     }
 
     fun generate() {
-        val s = current.allowed(showCosts, canExpenses)
+        val s = current.copy(name = scopeLabel).allowed(showCosts, canExpenses)
         if (s.topics.isEmpty()) { message = "Pick at least one topic."; return }
         message = null
         busy = true

@@ -429,8 +429,8 @@ class ReportPdfBuilder(
     private fun hBars(rows: List<Bar>) {
         if (rows.isEmpty()) return
         val peak = rows.maxOf { it.value }.coerceAtLeast(1e-9)
-        val labelW = contentW * 0.36f
-        val valueW = 78f
+        val labelW = contentW * 0.34f
+        val valueW = 130f
         val barLeft = m + labelW + 6f
         val barRight = m + contentW - valueW
         val rowH = 16f
@@ -631,6 +631,7 @@ class ReportPdfBuilder(
         val top = sorted.take(n)
         val heading = (if (byQty) "Top $n by quantity sold" else "Top $n by profit") +
             (if (!byQty && !showCosts) " (amounts hidden)" else "")
+        ensure(130f)
         subTitle(heading)
         when (scope.topChart) {
             CHART_PIE -> {
@@ -720,8 +721,10 @@ class ReportPdfBuilder(
         }
         finishPage()
         val dir = File(context.cacheDir, "shared").apply { mkdirs() }
-        dir.listFiles()?.forEach { if (it.name.startsWith("report-")) it.delete() }
-        val file = File(dir, "report-${data.period.fromKey}_${data.period.toKey}.pdf")
+        val oldReport = Regex(".* report \\d{4}-\\d{2}-\\d{2} to \\d{4}-\\d{2}-\\d{2}\\.pdf")
+        dir.listFiles()?.forEach { if (oldReport.matches(it.name)) it.delete() }
+        val facility = head.name.ifBlank { "SamilliMed" }.replace(Regex("[^A-Za-z0-9 _-]"), "").trim().ifEmpty { "SamilliMed" }
+        val file = File(dir, "$facility report ${data.period.fromKey} to ${data.period.toKey}.pdf")
         FileOutputStream(file).use { doc.writeTo(it) }
         doc.close()
         return file
