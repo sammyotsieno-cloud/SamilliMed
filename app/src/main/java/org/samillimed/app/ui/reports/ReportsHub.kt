@@ -142,6 +142,11 @@ fun ReportsHost(
             onBack = { page = 0 },
             modifier = modifier,
         )
+        3 -> ReportBuilderScreen(
+            catalog = catalog,
+            onBack = { page = 0 },
+            modifier = modifier,
+        )
         else -> ReportsHub(
             catalog = catalog,
             period = period,
@@ -156,6 +161,7 @@ fun ReportsHost(
                 page = 1
             },
             onTopSellers = { page = 2 },
+            onBuild = { page = 3 },
             onBack = onBack,
             modifier = modifier,
         )
@@ -250,6 +256,7 @@ private fun ReportsHub(
     onCustom: () -> Unit,
     onBills: () -> Unit,
     onTopSellers: () -> Unit,
+    onBuild: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -277,6 +284,7 @@ private fun ReportsHub(
             subtitle = period.title(),
             onBack = onBack,
             actions = {
+                InvHeaderPill("PDF report", onClick = onBuild)
                 InvHeaderPill("Bills", onClick = onBills)
                 InvHeaderPill("Export", enabled = totals != null && totals.bills > 0L) {
                     exportLauncher.launch("samillimed-sales-${period.fromKey}_${period.toKey}.csv")
