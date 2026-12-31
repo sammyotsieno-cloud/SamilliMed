@@ -3,6 +3,9 @@ package org.samillimed.app.data.facility
 import android.content.Context
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 
 /**
  * Which Firebase project this phone talks to. With nothing saved, it is the app's built-in project
@@ -20,6 +23,10 @@ object FacilityConnection {
 
     @Volatile
     private var custom = false
+
+    /** Goes up each time the phone switches facility, so screens that hold the sign-in start afresh. */
+    var version by mutableStateOf(0)
+        private set
 
     /** Reads "projectId|appId|apiKey". Returns null when the text is not a valid setup code. */
     fun parse(code: String): Settings? {
@@ -67,6 +74,28 @@ object FacilityConnection {
             )
         }
         custom = true
+    }
+
+    /** Switches to whatever is saved now (or the built-in project) without restarting the app. Only while signed out. */
+    fun reconnect(context: Context) {
+        val app = context.applicationContext
+        FirebaseApp.getApps(app).firstOrNull { it.name == APP_NAME }?.let { runCatching { it.delete() } }
+        val settings = saved(app)
+        if (settings == null) {
+            custom = false
+        } else {
+            FirebaseApp.initializeApp(
+                app,
+                FirebaseOptions.Builder()
+                    .setProjectId(settings.projectId)
+                    .setApplicationId(settings.appId)
+                    .setApiKey(settings.apiKey)
+                    .build(),
+                APP_NAME,
+            )
+            custom = true
+        }
+        version += 1
     }
 
     /** The facility's own project when one is saved, otherwise the built-in one. */

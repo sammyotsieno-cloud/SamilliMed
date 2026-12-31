@@ -1,9 +1,5 @@
 package org.samillimed.app.ui.auth
 
-import android.content.Context
-import android.content.Intent
-import android.os.Handler
-import android.os.Looper
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -67,15 +63,6 @@ private const val STEP_EMAIL = 0
 private const val STEP_CODE = 1
 private const val STEP_PASSWORD = 2
 
-/** Starts the app again, so it connects to the facility that was just chosen. */
-private fun restartApp(context: Context) {
-    val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-    }
-    if (intent != null) context.startActivity(intent)
-    Handler(Looper.getMainLooper()).postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 250)
-}
-
 /**
  * Sign-in in three steps: email, then the facility code (only when this phone does not know which
  * facility the email belongs to), then the password. People only ever see their facility's name.
@@ -101,11 +88,12 @@ fun LoginScreen(
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
+    // Connects to the chosen facility straight away, with no restart, then carries on at the password step.
     fun switchTo(main: Boolean, settings: FacilityConnection.Settings?, name: String) {
-        loading = true
         if (main) FacilityConnection.clear(context) else FacilityConnection.save(context, settings!!)
-        LoginMemory.setPending(context, email, name)
-        restartApp(context)
+        FacilityConnection.reconnect(context)
+        loading = false; error = null
+        facilityName = name; password = ""; step = STEP_PASSWORD
     }
 
     fun fromEmail() {

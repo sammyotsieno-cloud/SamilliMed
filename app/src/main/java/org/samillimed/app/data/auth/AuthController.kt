@@ -46,8 +46,9 @@ private fun friendlyMessage(e: Exception?): String = when (e) {
 /** Keeps the signed-in state up to date: the screen changes the moment someone signs in or out. */
 @Composable
 fun rememberAuthController(): AuthController {
-    val auth = remember { FacilityScope.auth() }
-    var user by remember { mutableStateOf(auth.currentUser) }
+    val version = org.samillimed.app.data.facility.FacilityConnection.version
+    val auth = remember(version) { FacilityScope.auth() }
+    var user by remember(auth) { mutableStateOf(auth.currentUser) }
     DisposableEffect(auth) {
         val listener = FirebaseAuth.AuthStateListener { user = it.currentUser }
         auth.addAuthStateListener(listener)
