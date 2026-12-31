@@ -42,14 +42,8 @@ fun FacilitySetupLink(modifier: Modifier = Modifier) {
             .padding(bottom = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(
-            text = if (saved == null) "Main facility" else "Facility: ${saved.projectId}",
-            color = c.textMuted,
-            fontSize = 11.sp,
-        )
         Row {
             TextButton(onClick = { forgot = true }) { Text("Forgot password?", fontWeight = FontWeight.Bold) }
-            TextButton(onClick = { open = true }) { Text("Change facility", fontWeight = FontWeight.Bold) }
         }
     }
 
