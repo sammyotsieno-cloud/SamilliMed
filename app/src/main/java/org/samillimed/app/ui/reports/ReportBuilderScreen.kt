@@ -130,6 +130,7 @@ fun ReportBuilderScreen(
     var pdf by remember { mutableStateOf<File?>(null) }
     var pages by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
     var totalPages by remember { mutableStateOf(0) }
+    var lastData by remember { mutableStateOf<org.samillimed.app.data.reports.pdf.ReportData?>(null) }
 
     LaunchedEffect(Unit) {
         val p = ReportPrefsStore.load(context)
@@ -172,6 +173,7 @@ fun ReportBuilderScreen(
             try {
                 val file = withContext(Dispatchers.IO) {
                     val data = loadReportData(period, s)
+                    lastData = data
                     withContext(Dispatchers.Default) {
                         ReportPdfBuilder(context, head, s, data, catalog, showCosts, canExpenses).build()
                     }
@@ -206,6 +208,32 @@ fun ReportBuilderScreen(
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
                         context.startActivity(Intent.createChooser(send, "Share report"))
+                    }
+                    InvHeaderPill("Image") {
+                        val d = lastData
+                        if (d == null) {
+                            Toast.makeText(context, "Make the report again first", Toast.LENGTH_SHORT).show()
+                        } else {
+                            val head2 = currentLetterhead(context)
+                            scope.launch {
+                                val img = runCatching {
+                                    withContext(Dispatchers.Default) {
+                                        org.samillimed.app.data.reports.pdf.ReportImageBuilder(context, head2, d, catalog, showCosts, canExpenses).build()
+                                    }
+                                }.getOrNull()
+                                if (img == null) {
+                                    Toast.makeText(context, "Could not make the image", Toast.LENGTH_LONG).show()
+                                } else {
+                                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", img)
+                                    val send = Intent(Intent.ACTION_SEND).apply {
+                                        type = "image/png"
+                                        putExtra(Intent.EXTRA_STREAM, uri)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    context.startActivity(Intent.createChooser(send, "Share summary image"))
+                                }
+                            }
+                        }
                     }
                     InvHeaderPill("Save") { saveLauncher.launch(file.name) }
                 },
