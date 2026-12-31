@@ -81,6 +81,7 @@ fun StaffAccessScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 }
                 FacilitiesCard()
                 TestDataCard()
+                FacilityCodeCard()
                 ProductPackageCard()
                 PeopleCard()
                 AccessGroup("What staff can see", "Hidden in the app", Permission.values().filter { !it.action }, draft)

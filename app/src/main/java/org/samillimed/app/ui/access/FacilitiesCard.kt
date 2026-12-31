@@ -112,7 +112,10 @@ fun FacilitiesCard(modifier: Modifier = Modifier) {
                         for (e in items.toList()) {
                             message = "Updating rules: ${e.name.ifBlank { e.settings.projectId }}…"
                             try {
-                                withContext(Dispatchers.IO) { FacilityProvisioner.publishRules(context, token, e.settings.projectId) }
+                                withContext(Dispatchers.IO) {
+                                    FacilityProvisioner.publishRules(context, token, e.settings.projectId)
+                                    runCatching { org.samillimed.app.data.facility.FacilityCodeSync.write(token, e.settings.projectId, e.code) }
+                                }
                                 ok++
                             } catch (ex: Exception) { failed.add(e.name.ifBlank { e.settings.projectId }) }
                         }
@@ -307,7 +310,7 @@ private fun CreateFacilityDialog(onClose: () -> Unit) {
                 val admins = withContext(Dispatchers.IO) { FacilityProvisioner.finish(context, t, p) { status = it } }
                 status = "Adding to your list…"
                 FacilityDirectory.register(p.name, FacilityConnection.Settings(p.projectId, p.appId, p.apiKey)) { c2, err ->
-                    if (c2 != null) { code = c2; created = admins; stage = Stage.Done } else { error = err; stage = Stage.Failed }
+                    if (c2 != null) { code = c2; created = admins; stage = Stage.Done; scope.launch(Dispatchers.IO) { runCatching { org.samillimed.app.data.facility.FacilityCodeSync.write(t, p.projectId, c2) } } } else { error = err; stage = Stage.Failed }
                 }
             } catch (e: Exception) {
                 error = e.message ?: "Something went wrong."; stage = Stage.Failed

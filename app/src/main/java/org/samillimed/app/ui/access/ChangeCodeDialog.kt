@@ -9,26 +9,35 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.samillimed.app.data.facility.FacilityCodeSync
 import org.samillimed.app.data.facility.FacilityDirectory
+import org.samillimed.app.data.facility.rememberOwnerGoogleSignIn
 import org.samillimed.app.ui.theme.SamilliTheme
 import java.security.SecureRandom
 
 /**
  * Gives a facility a new code. The old code stops working at once for anyone who still has to type it
- * (new phones, new staff). Phones that are already connected keep working: they saved the facility
- * settings, not the code. The owner's main project is used, so this only runs in the main facility.
+ * (new phones, new staff). Phones already connected keep working: they saved the facility's settings, not the code.
+ * The new code is also written into the facility, so its administrators can read it. Main facility only.
  */
 @Composable
 fun ChangeCodeDialog(entry: FacilityDirectory.Entry, onClose: () -> Unit) {
     val c = SamilliTheme.colors
+    val scope = rememberCoroutineScope()
+    val signIn = rememberOwnerGoogleSignIn()
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var newCode by remember { mutableStateOf<String?>(null) }
+    var note by remember { mutableStateOf<String?>(null) }
     val label = entry.name.ifBlank { entry.settings.projectId }
 
     AlertDialog(
@@ -40,13 +49,15 @@ fun ChangeCodeDialog(entry: FacilityDirectory.Entry, onClose: () -> Unit) {
                 if (done == null) {
                     Text(
                         "$label now uses code ${entry.code}. A new code replaces it, and the old one stops working at once. " +
-                            "Phones already signed in to the facility are not affected. Give the new code to anyone who still has to enter it.",
+                            "Phones already signed in to the facility are not affected. Give the new code to anyone who still has to enter it. " +
+                            "Google will ask you to sign in, so the facility's administrators can see the new code too.",
                         color = c.textSecondary, fontSize = 13.sp,
                     )
                 } else {
                     Text("New code for $label:", color = c.textPrimary, fontSize = 13.sp)
                     Text(done, color = c.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     Text("The old code ${entry.code} no longer works.", color = c.textSecondary, fontSize = 12.sp)
+                    note?.let { Text(it, color = c.textSecondary, fontSize = 12.sp) }
                 }
                 error?.let { Text(it, color = c.urgent, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
             }
@@ -55,9 +66,21 @@ fun ChangeCodeDialog(entry: FacilityDirectory.Entry, onClose: () -> Unit) {
             if (newCode == null) {
                 TextButton(enabled = !busy, onClick = {
                     busy = true; error = null
-                    changeCode(entry.code) { code, err ->
-                        busy = false
-                        if (code != null) newCode = code else error = err
+                    signIn signInCode@{ token, err ->
+                        if (token == null) { busy = false; error = err; return@signInCode }
+                        changeCode(entry.code) { code, err2 ->
+                            if (code == null) { busy = false; error = err2; return@changeCode }
+                            scope.launch {
+                                note = try {
+                                    withContext(Dispatchers.IO) { FacilityCodeSync.write(token, entry.settings.projectId, code) }
+                                    "The facility's administrators can now see it."
+                                } catch (e: Exception) {
+                                    "Could not show it to the facility's administrators yet. Tap \"Update rules on all facilities\" to send it."
+                                }
+                                newCode = code
+                                busy = false
+                            }
+                        }
                     }
                 }) { Text(if (busy) "Working…" else "Change code", fontWeight = FontWeight.Bold) }
             } else {
@@ -67,7 +90,6 @@ fun ChangeCodeDialog(entry: FacilityDirectory.Entry, onClose: () -> Unit) {
         dismissButton = { if (newCode == null) TextButton(enabled = !busy, onClick = onClose) { Text("Cancel") } },
     )
 }
-
 
 private const val ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ"
 
