@@ -212,7 +212,7 @@ class ReportImageBuilder(
             c.drawLine(left, ay, right, ay, dash)
             c.drawText("avg ${compact(avg)}", right - 130f, ay - 8f, tp(22f, true, bad))
         }
-        y += h
+        y += h + 22f
         val best = selling.maxByOrNull { it.second }
         if (best != null) {
             val fmt = DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault())
@@ -232,7 +232,7 @@ class ReportImageBuilder(
             c.drawRect(x, y, x + seg, y + barH, fill(palette[i % palette.size]))
             x += seg
         }
-        y += barH + 20f
+        y += barH + 52f
         p.forEachIndexed { i, e ->
             c.drawRect(m, y - 20f, m + 22f, y + 2f, fill(palette[i % palette.size]))
             c.drawText(PaymentMethod.label(e.key), m + 38f, y, tp(28f))
