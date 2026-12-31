@@ -1,4 +1,4 @@
-// SamilliMed facility rules v5
+// SamilliMed facility rules v6
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -105,6 +105,13 @@ service cloud.firestore {
       }
 
       match /expenses/{id} { allow read: if staffCan(fid, 'expenses', false) || staffCan(fid, 'tillCount', true); allow create, update: if staffCan(fid, 'expenses', false); }
+
+      // Product packages the owner sends. The owner writes them through Google's API; only an administrator here may accept or reject.
+      match /packageOffers/{id} {
+        allow read: if isAdmin(fid);
+        allow update: if isAdmin(fid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedBy', 'decidedAtMillis', 'added', 'skipped']);
+      }
 
       match /dailySummaries/{id}    { allow read, create, update: if member(fid); }
       match /productDayStats/{id}   { allow read, create, update: if member(fid); }

@@ -25,7 +25,7 @@ object FacilityProvisioner {
     private const val REGION = "africa-south1"
     private const val FACILITY_ID = "main"
     private const val PREFS = "provisional_facility"
-    const val RULES_VERSION = 5
+    const val RULES_VERSION = 6
 
     // ---------- small HTTP helper ----------
 
