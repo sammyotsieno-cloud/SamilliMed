@@ -86,7 +86,8 @@ class MainActivity : ComponentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         FacilityConnection.init(applicationContext)
-        Brand.loadCached(applicationContext)
+        // Only a signed-in person sees a facility's name and logo. Otherwise the app shows its own look.
+        if (org.samillimed.app.data.facility.FacilityScope.auth().currentUser != null) Brand.loadCached(applicationContext)
 
         // The header and bottom bar are dark green in both themes,
         // so system icons stay light.
@@ -101,6 +102,16 @@ class MainActivity : ComponentActivity() {
 
             // Who is signed in.
             val auth = rememberAuthController()
+
+            // Signing out forgets the facility's branding, here and on the phone, until the next sign-in.
+            LaunchedEffect(auth.isSignedIn) {
+                if (!auth.isSignedIn) {
+                    Brand.name = ""; Brand.primaryHex = ""; Brand.accentHex = ""
+                    Brand.poBox = ""; Brand.street = ""; Brand.email = ""; Brand.phone = ""
+                    Brand.logo = null
+                    applicationContext.getSharedPreferences("brand_cache", android.content.Context.MODE_PRIVATE).edit().clear().apply()
+                }
+            }
 
             // The signed-in account: its facility, role, and whether it is active.
             val profileState = rememberProfileState(auth.isSignedIn)
