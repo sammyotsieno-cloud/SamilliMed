@@ -80,18 +80,21 @@ fun FacilitiesCard(modifier: Modifier = Modifier) {
             color = c.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp),
         )
         var resetting by remember { mutableStateOf<FacilityDirectory.Entry?>(null) }
+        var changing by remember { mutableStateOf<FacilityDirectory.Entry?>(null) }
         items.forEach { e ->
             Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
                 Text(e.name.ifBlank { e.settings.projectId }, color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 Text("Code ${e.code}  ·  ${e.settings.projectId}", color = c.textSecondary, fontSize = 12.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     TextButton(onClick = { resetting = e }) { Text("Reset password") }
+                    TextButton(onClick = { changing = e }) { Text("Change code") }
                     TextButton(onClick = { FacilityDirectory.remove(e.code) { err -> if (err != null) message = err } }) { Text("Unlist") }
                     TextButton(onClick = { deleting = e }) { Text("Delete", color = c.urgent, fontWeight = FontWeight.Bold) }
                 }
             }
         }
         resetting?.let { ResetPasswordDialog(it, onClose = { resetting = null }) }
+        changing?.let { ChangeCodeDialog(it, onClose = { changing = null }) }
         if (items.isEmpty()) Text("No facilities yet.", color = c.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
 
         Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
