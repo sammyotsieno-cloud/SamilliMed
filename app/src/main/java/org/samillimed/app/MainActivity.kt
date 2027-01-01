@@ -106,10 +106,7 @@ class MainActivity : ComponentActivity() {
             // Signing out forgets the facility's branding, here and on the phone, until the next sign-in.
             LaunchedEffect(auth.isSignedIn) {
                 if (!auth.isSignedIn) {
-                    Brand.name = ""; Brand.primaryHex = ""; Brand.accentHex = ""
-                    Brand.poBox = ""; Brand.street = ""; Brand.email = ""; Brand.phone = ""
-                    Brand.logo = null
-                    applicationContext.getSharedPreferences("brand_cache", android.content.Context.MODE_PRIVATE).edit().clear().apply()
+                    Brand.clear(applicationContext)
                 }
             }
 

@@ -30,6 +30,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -87,13 +88,15 @@ fun LoginScreen(
     var showPassword by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var autoSignIn by remember { mutableStateOf(false) }
 
     // Connects to the chosen facility straight away, with no restart, then carries on at the password step.
-    fun switchTo(main: Boolean, settings: FacilityConnection.Settings?, name: String) {
+    fun switchTo(main: Boolean, settings: FacilityConnection.Settings?, name: String, signInAfter: Boolean = false) {
         if (main) FacilityConnection.clear(context) else FacilityConnection.save(context, settings!!)
         FacilityConnection.reconnect(context)
         loading = false; error = null
-        facilityName = name; password = ""; step = STEP_PASSWORD
+        facilityName = name; step = STEP_PASSWORD
+        if (signInAfter) autoSignIn = true else password = ""
     }
 
     fun fromEmail() {
@@ -109,11 +112,13 @@ fun LoginScreen(
         }
     }
 
+    // The code step also holds the password, so a new facility takes one tap, not two.
     fun fromCode() {
         val raw = code.trim().uppercase()
+        if (password.isEmpty()) { error = "Enter your password too."; return }
         focus.clearFocus()
         if (raw == "MAIN") {
-            if (FacilityConnection.saved(context) == null) { facilityName = ""; step = STEP_PASSWORD; error = null } else switchTo(true, null, "")
+            if (FacilityConnection.saved(context) == null) { facilityName = ""; step = STEP_PASSWORD; autoSignIn = true } else switchTo(true, null, "", true)
             return
         }
         loading = true; error = null
@@ -121,9 +126,9 @@ fun LoginScreen(
             if (entry == null) { loading = false; error = message; return@lookup }
             val cur = FacilityConnection.saved(context)
             val same = if (cur == null) LoginMemory.isMainId(entry.settings.projectId) else cur.projectId == entry.settings.projectId
-            if (same) { loading = false; facilityName = entry.name; step = STEP_PASSWORD }
-            else if (LoginMemory.isMainId(entry.settings.projectId)) switchTo(true, null, entry.name)
-            else switchTo(false, entry.settings, entry.name)
+            if (same) { facilityName = entry.name; step = STEP_PASSWORD; autoSignIn = true }
+            else if (LoginMemory.isMainId(entry.settings.projectId)) switchTo(true, null, entry.name, true)
+            else switchTo(false, entry.settings, entry.name, true)
         }
     }
 
@@ -137,9 +142,14 @@ fun LoginScreen(
         }
     }
 
+    // Signs in once the new facility's connection is ready (the screen has rebuilt its sign-in by then).
+    LaunchedEffect(autoSignIn, FacilityConnection.version) {
+        if (autoSignIn) { autoSignIn = false; fromPassword() }
+    }
+
     val canContinue = !loading && when (step) {
         STEP_EMAIL -> email.isNotBlank()
-        STEP_CODE -> code.isNotBlank()
+        STEP_CODE -> code.isNotBlank() && password.isNotEmpty()
         else -> password.isNotEmpty()
     }
 
@@ -203,12 +213,26 @@ fun LoginScreen(
                 }
                 STEP_CODE -> {
                     Text("Your facility", color = c.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    Text("Enter the facility code your administrator gave you.", modifier = Modifier.padding(top = 4.dp, bottom = 18.dp), color = c.textSecondary, fontSize = 13.sp)
+                    Text("Enter the facility code your administrator gave you, and your password.", modifier = Modifier.padding(top = 4.dp, bottom = 18.dp), color = c.textSecondary, fontSize = 13.sp)
                     OutlinedTextField(
                         value = code, onValueChange = { code = it.uppercase().take(8); error = null },
                         modifier = Modifier.fillMaxWidth(), label = { Text("Facility code") }, singleLine = true,
                         isError = error != null, shape = RoundedCornerShape(14.dp), colors = fieldColors,
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next),
+                        keyboardActions = KeyboardActions(onNext = { focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) }),
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = password, onValueChange = { password = it; error = null },
+                        modifier = Modifier.fillMaxWidth(), label = { Text("Password") }, singleLine = true,
+                        isError = error != null, shape = RoundedCornerShape(14.dp), colors = fieldColors,
+                        visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            TextButton(onClick = { showPassword = !showPassword }) {
+                                Text(if (showPassword) "Hide" else "Show", color = c.accentText, fontWeight = FontWeight.Bold)
+                            }
+                        },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = { fromCode() }),
                     )
                 }
@@ -249,7 +273,7 @@ fun LoginScreen(
                 if (loading) {
                     CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp, color = c.onReorder)
                 } else {
-                    Text(if (step == STEP_PASSWORD) "Sign in" else "Continue", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(if (step == STEP_EMAIL) "Continue" else "Sign in", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
             }
 

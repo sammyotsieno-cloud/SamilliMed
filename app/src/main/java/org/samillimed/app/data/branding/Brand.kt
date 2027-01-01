@@ -71,6 +71,14 @@ object Brand {
         logo = decodeLogo(logoBase64)
     }
 
+    /** Forgets everything, here and on the phone. Used when someone signs out. */
+    fun clear(context: Context) {
+        name = ""; primaryHex = ""; accentHex = ""
+        poBox = ""; street = ""; email = ""; phone = ""
+        logo = null; logoBase64 = ""
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+    }
+
     fun update(context: Context, doc: BrandDoc) {
         name = doc.displayName
         primaryHex = doc.primaryHex
@@ -79,7 +87,7 @@ object Brand {
         street = doc.street
         email = doc.email
         phone = doc.phone
-        if (doc.logoBase64 != logoBase64) {
+        if (doc.logoBase64 != logoBase64 || (logo == null && doc.logoBase64.isNotBlank())) {
             logoBase64 = doc.logoBase64
             logo = decodeLogo(logoBase64)
         }
