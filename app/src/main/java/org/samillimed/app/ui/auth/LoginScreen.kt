@@ -126,7 +126,7 @@ fun LoginScreen(
             if (entry == null) { loading = false; error = message; return@lookup }
             val cur = FacilityConnection.saved(context)
             val same = if (cur == null) LoginMemory.isMainId(entry.settings.projectId) else cur.projectId == entry.settings.projectId
-            if (same) { facilityName = entry.name; step = STEP_PASSWORD; autoSignIn = true }
+            if (same) { loading = false; facilityName = entry.name; step = STEP_PASSWORD; autoSignIn = true }
             else if (LoginMemory.isMainId(entry.settings.projectId)) switchTo(true, null, entry.name, true)
             else switchTo(false, entry.settings, entry.name, true)
         }
