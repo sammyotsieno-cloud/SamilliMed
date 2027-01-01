@@ -91,6 +91,9 @@ fun suggestedReorderBase(
     reorderLevelBase: Long,
 ): Long {
     val perDay = if (daysObserved > 0) soldBase.toDouble() / daysObserved else 0.0
-    val target = maxOf(Math.ceil(perDay * targetDays).toLong(), reorderLevelBase)
+    // Enough for targetDays of selling, plus 20% in case a week is busier. The reorder level only sets a
+    // floor of twice the level, so an order never leaves a product right at the point where it is low again.
+    val demand = Math.ceil(perDay * targetDays * 1.2).toLong()
+    val target = maxOf(demand, reorderLevelBase * 2)
     return (target - onHandBase).coerceAtLeast(0L)
 }

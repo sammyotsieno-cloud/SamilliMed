@@ -115,6 +115,8 @@ private class ReorderRow(
     val onHandBase: Long,
     val byHand: Boolean,
     val suggestedBase: Long,
+    val soldBase: Long = 0L,
+    val days: Int = 0,
 )
 
 /** The unit and quantity that count for this row: what the person chose, or a sensible first guess. */
@@ -158,6 +160,8 @@ fun ReorderScreen(
     var showAdd by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf(false) }
     var confirmRefresh by remember { mutableStateOf(false) }
+    val coverPrefs = remember { context.getSharedPreferences("reorder_cover_${FacilityScope.facilityId}", Context.MODE_PRIVATE) }
+    var cover by remember { mutableStateOf(coverPrefs.getInt("reorder_cover", 30)) }
     var query by remember { mutableStateOf("") }
 
     fun update(next: ReorderChoices) {
@@ -174,7 +178,7 @@ fun ReorderScreen(
     val ready = batches != null && thisStats != null && lastStats != null && catalog.loaded
 
     // Everything that qualifies by itself, before anything was removed by hand.
-    val qualifying = remember(catalog.products, batches, thisStats, lastStats) {
+    val qualifying = remember(catalog.products, batches, thisStats, lastStats, cover) {
         if (!ready) emptyList() else {
             val prevHasData = lastStats.orEmpty().isNotEmpty()
             val daysObserved = today.dayOfMonth + if (prevHasData) today.minusMonths(1).lengthOfMonth() else 0
@@ -186,8 +190,8 @@ fun ReorderScreen(
                 val onHand = sellable[p.id] ?: 0L
                 val level = p.reorderLevel.toLong()
                 val qualifies = if (level > 0L) onHand <= level else onHand <= 0L
-                val suggested = suggestedReorderBase(sold[p.id] ?: 0L, daysObserved, onHand, 14, level)
-                Triple(ReorderRow(p, onHand, false, suggested), qualifies, p.id)
+                val suggested = suggestedReorderBase(sold[p.id] ?: 0L, daysObserved, onHand, cover, level)
+                Triple(ReorderRow(p, onHand, false, suggested, sold[p.id] ?: 0L, daysObserved), qualifies, p.id)
             }
         }
     }
@@ -196,7 +200,7 @@ fun ReorderScreen(
     val rows = remember(qualifying, choices) {
         qualifying.filter { (row, qualifies, id) ->
             (qualifies && id !in choices.removed) || (id in choices.added)
-        }.map { (row, qualifies, _) -> ReorderRow(row.product, row.onHandBase, !qualifies, row.suggestedBase) }
+        }.map { (row, qualifies, _) -> ReorderRow(row.product, row.onHandBase, !qualifies, row.suggestedBase, row.soldBase, row.days) }
             .sortedBy { it.product.name.lowercase() }
     }
     // A removed product comes back by itself once it has been restocked and then runs low again.
@@ -265,6 +269,18 @@ fun ReorderScreen(
                     fontSize = 12.sp,
                     modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp),
                 )
+                Text(
+                    text = "How many days of selling should an order cover? The suggested quantity is worked out from how fast each product sold in the last weeks.",
+                    color = c.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp),
+                )
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(7, 14, 30, 45).forEach { d ->
+                        InvChip("$d days", d == cover) { cover = d; coverPrefs.edit().putInt("reorder_cover", d).apply() }
+                    }
+                }
                 TextButton(onClick = { confirmRefresh = true }, modifier = Modifier.padding(start = 12.dp)) {
                     Text("Refresh list", fontWeight = FontWeight.Bold)
                 }
@@ -425,7 +441,7 @@ private fun ReorderCard(
 ) {
     val c = SamilliTheme.colors
     val p = row.product
-    var text by remember(p.id) { mutableStateOf(qty.toString()) }
+    var text by remember(p.id, row.suggestedBase, unit.name) { mutableStateOf(qty.toString()) }
     SamilliCard(Modifier.fillMaxWidth()) {
         if (row.byHand) {
             Box(Modifier.fillMaxWidth().height(4.dp).background(c.gold, RoundedCornerShape(2.dp)))
@@ -460,6 +476,13 @@ private fun ReorderCard(
             else -> "${formatMixedUnits(row.onHandBase, p.units)} left · added by you"
         }
         Text(why, color = if (row.onHandBase <= 0L) c.urgent else c.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+        if (row.days > 0) {
+            Text(
+                if (row.soldBase > 0L) "Sold ${formatMixedUnits(row.soldBase, p.units)} in the last ${row.days} days"
+                else "No sales in the last ${row.days} days. Suggested from the reorder level.",
+                color = c.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp),
+            )
+        }
 
         Text("Order in", color = c.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
         Row(
